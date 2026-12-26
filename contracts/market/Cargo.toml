@@ -1,0 +1,17 @@
+[package]
+name = "aterriza-market"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Aterriza: a circle of neighborhood shops that turn USDC into soles"
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+aterriza-resolver = { path = "../resolver" }

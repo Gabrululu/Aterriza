@@ -1,0 +1,342 @@
+//! Tests run against the Trustless Work escrow wasm in `tw/tw_escrow.wasm`
+//! (not committed; fetch it with `scripts/fetch-tw-wasm.ps1`).
+
+extern crate std;
+
+use super::*;
+use aterriza_resolver::ResolverContract;
+use soroban_sdk::{
+    testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
+    token::{StellarAssetClient, TokenClient},
+};
+
+#[contract]
+struct MockCredential;
+
+#[contractimpl]
+impl MockCredential {
+    pub fn verify(env: Env, account: Address) {
+        env.storage().instance().set(&account, &1u32);
+    }
+    pub fn level(env: Env, account: Address) -> u32 {
+        env.storage().instance().get(&account).unwrap_or(0)
+    }
+}
+
+const STAKE: i128 = 100 * UNIT;
+const AMOUNT: i128 = 10 * UNIT;
+const RATE: u32 = 340; // S/ 3.40 per USDC
+const FEE: i128 = AMOUNT * 30 / 10_000;
+const PENALTY: i128 = AMOUNT * 100 / 10_000;
+
+struct Fx {
+    env: Env,
+    market: MarketContractClient<'static>,
+    credential: MockCredentialClient<'static>,
+    token: TokenClient<'static>,
+    user: Address,
+    shop: Address,
+    tw_fee: Address,
+}
+
+fn setup() -> Fx {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(1_000_000);
+
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tw/tw_escrow.wasm");
+    let wasm =
+        std::fs::read(path).expect("missing tw/tw_escrow.wasm: run scripts/fetch-tw-wasm.ps1");
+    let tw_wasm_hash = env
+        .deployer()
+        .upload_contract_wasm(Bytes::from_slice(&env, &wasm));
+
+    let admin = Address::generate(&env);
+    let tw_fee = Address::generate(&env);
+    let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
+    let token = TokenClient::new(&env, &sac.address());
+    let credential_id = env.register(MockCredential, ());
+
+    let config = Config {
+        admin,
+        token: sac.address(),
+        tw_wasm_hash,
+        tw_fee: tw_fee.clone(),
+        credential: credential_id.clone(),
+        min_stake: 50 * UNIT,
+        penalty_bps: 100,
+        order_max_basic: 20 * UNIT,
+        day_max_basic: 30 * UNIT,
+        order_max_verified: 100 * UNIT,
+        day_max_verified: 300 * UNIT,
+        accept_secs: 600,
+        pay_secs: 900,
+        confirm_secs: 3600,
+    };
+    let market_id = env.register(MarketContract, (config,));
+    let market = MarketContractClient::new(&env, &market_id);
+    let resolver = env.register(ResolverContract, (market_id.clone(),));
+    market.set_resolver(&resolver);
+
+    let user = Address::generate(&env);
+    let shop = Address::generate(&env);
+    let mint = StellarAssetClient::new(&env, &sac.address());
+    mint.mint(&user, &(1_000 * UNIT));
+    mint.mint(&shop, &STAKE);
+
+    market.join(
+        &shop,
+        &String::from_str(&env, "Bodega Gabi"),
+        &String::from_str(&env, "Rimac"),
+        &RATE,
+        &(METHOD_YAPE | METHOD_CASH),
+        &BytesN::from_array(&env, &[7; 32]),
+        &STAKE,
+    );
+    market.set_active(&shop, &true);
+
+    Fx {
+        credential: MockCredentialClient::new(&env, &credential_id),
+        env,
+        market,
+        token,
+        user,
+        shop,
+        tw_fee,
+    }
+}
+
+impl Fx {
+    fn sell(&self, amount: i128) -> u32 {
+        self.market.sell(
+            &self.user,
+            &self.shop,
+            &amount,
+            &0,
+            &METHOD_YAPE,
+            &Bytes::from_slice(&self.env, b"ciphertext"),
+        )
+    }
+    fn later(&self, secs: u64) {
+        let now = self.env.ledger().timestamp();
+        self.env.ledger().set_timestamp(now + secs);
+    }
+    fn escrow(&self, id: u32) -> Address {
+        self.market.order(&id).escrow.unwrap()
+    }
+    fn bal(&self, who: &Address) -> i128 {
+        self.token.balance(who)
+    }
+    /// Contract balance must always equal the stakes (no order is Open).
+    fn assert_refunded(&self, id: u32) {
+        assert_eq!(self.market.order(&id).status, Status::Refunded);
+        assert_eq!(self.bal(&self.user), 1_000 * UNIT + PENALTY);
+        let m = self.market.merchant(&self.shop);
+        assert_eq!((m.stake, m.locked, m.failed), (STAKE - FEE - PENALTY, 0, 1));
+        assert_eq!(self.bal(&self.market.address), m.stake);
+        assert_eq!(self.bal(&self.escrow(id)), 0);
+        assert_eq!(self.bal(&self.tw_fee), FEE);
+    }
+    fn assert_completed(&self, id: u32) {
+        assert_eq!(self.market.order(&id).status, Status::Completed);
+        assert_eq!(self.bal(&self.shop), AMOUNT - FEE);
+        assert_eq!(self.bal(&self.tw_fee), FEE);
+        assert_eq!(self.bal(&self.escrow(id)), 0);
+        let m = self.market.merchant(&self.shop);
+        assert_eq!((m.stake, m.locked, m.completed), (STAKE, 0, 1));
+    }
+}
+
+#[test]
+fn sale_goes_through_a_trustless_work_escrow() {
+    let f = setup();
+    let id = f.sell(AMOUNT);
+    assert_eq!(f.market.order(&id).pen, 3400);
+    assert_eq!(f.bal(&f.market.address), STAKE + AMOUNT);
+
+    f.market.accept(&id);
+    assert_eq!(f.bal(&f.escrow(id)), AMOUNT);
+    assert_eq!(f.bal(&f.market.address), STAKE);
+
+    f.market.mark_paid(&id);
+    f.market.confirm(&id);
+    f.assert_completed(id);
+}
+
+#[test]
+fn shop_silence_refunds_without_anyone_signing() {
+    let f = setup();
+    let id = f.sell(AMOUNT);
+    f.market.accept(&id);
+    f.later(901);
+    // No signatures at all: the market's own authority must be enough.
+    f.env.set_auths(&[]);
+    f.market.expire(&id);
+    f.assert_refunded(id);
+}
+
+#[test]
+fn admin_can_refund_a_dispute() {
+    let f = setup();
+    let id = f.sell(AMOUNT);
+    f.market.accept(&id);
+    f.market.mark_paid(&id);
+    f.market.dispute(&id);
+    f.market.resolve(&id, &false);
+    f.assert_refunded(id);
+}
+
+#[test]
+fn admin_can_pay_the_shop_in_a_dispute() {
+    let f = setup();
+    let id = f.sell(AMOUNT);
+    f.market.accept(&id);
+    f.market.mark_paid(&id);
+    f.later(3601);
+    f.market.expire(&id);
+    assert_eq!(f.market.order(&id).status, Status::Disputed);
+    f.market.resolve(&id, &true);
+    f.assert_completed(id);
+}
+
+#[test]
+fn dispute_opened_directly_on_the_escrow_does_not_block() {
+    let f = setup();
+    let id = f.sell(AMOUNT);
+    f.market.accept(&id);
+    tw::Client::new(&f.env, &f.escrow(id)).dispute_escrow(&f.shop);
+    f.market.confirm(&id);
+    f.assert_completed(id);
+}
+
+#[test]
+fn extra_tokens_in_the_escrow_do_not_block_a_refund() {
+    let f = setup();
+    let id = f.sell(AMOUNT);
+    f.market.accept(&id);
+    f.token.transfer(&f.user, &f.escrow(id), &1);
+    f.market.give_up(&id);
+    assert_eq!(f.market.order(&id).status, Status::Refunded);
+    assert_eq!(f.bal(&f.escrow(id)), 0);
+}
+
+#[test]
+fn unaccepted_orders_refund_in_full_and_free_the_daily_limit() {
+    let f = setup();
+    let a = f.sell(20 * UNIT);
+    f.market.cancel(&a);
+    let b = f.sell(20 * UNIT);
+    f.market.reject(&b);
+    let c = f.sell(20 * UNIT);
+    f.later(601);
+    f.market.expire(&c);
+    assert_eq!(f.bal(&f.user), 1_000 * UNIT);
+    assert_eq!(f.bal(&f.tw_fee), 0);
+}
+
+#[test]
+fn credential_raises_the_limits() {
+    let f = setup();
+    let data = Bytes::new(&f.env);
+    let over = f
+        .market
+        .try_sell(&f.user, &f.shop, &(21 * UNIT), &0, &METHOD_CASH, &data);
+    assert_eq!(over, Err(Ok(Error::OrderLimit.into())));
+    f.sell(20 * UNIT);
+    let day = f
+        .market
+        .try_sell(&f.user, &f.shop, &(11 * UNIT), &0, &METHOD_CASH, &data);
+    assert_eq!(day, Err(Ok(Error::DailyLimit.into())));
+
+    f.credential.verify(&f.user);
+    f.sell(100 * UNIT);
+}
+
+#[test]
+fn user_is_protected_from_a_rate_change() {
+    let f = setup();
+    f.market.set_rate(&f.shop, &300);
+    let got = f.market.try_sell(
+        &f.user,
+        &f.shop,
+        &AMOUNT,
+        &3400,
+        &METHOD_YAPE,
+        &Bytes::new(&f.env),
+    );
+    assert_eq!(got, Err(Ok(Error::RateTooLow.into())));
+}
+
+#[test]
+fn locked_stake_cannot_be_withdrawn() {
+    let f = setup();
+    let id = f.sell(AMOUNT);
+    f.market.accept(&id);
+    assert!(f.market.try_withdraw_stake(&f.shop, &STAKE).is_err());
+    f.market.withdraw_stake(&f.shop, &(STAKE - FEE - PENALTY));
+    assert!(!f.market.merchant(&f.shop).active);
+    // The order in progress can still be refunded with compensation.
+    f.market.give_up(&id);
+    assert_eq!(f.market.merchant(&f.shop).stake, 0);
+}
+
+#[test]
+fn steps_respect_status_and_deadlines() {
+    let f = setup();
+    let id = f.sell(AMOUNT);
+    assert!(f.market.try_mark_paid(&id).is_err());
+    assert!(f.market.try_confirm(&id).is_err());
+    assert!(f.market.try_expire(&id).is_err());
+    f.later(601);
+    assert!(f.market.try_accept(&id).is_err());
+    f.market.expire(&id);
+    assert!(f.market.try_expire(&id).is_err());
+    assert!(f.market.try_resolve(&id, &true).is_err());
+}
+
+#[test]
+fn inactive_shops_get_no_orders() {
+    let f = setup();
+    f.market.set_active(&f.shop, &false);
+    let got = f.market.try_sell(
+        &f.user,
+        &f.shop,
+        &AMOUNT,
+        &0,
+        &METHOD_YAPE,
+        &Bytes::new(&f.env),
+    );
+    assert_eq!(got, Err(Ok(Error::MerchantNotActive.into())));
+}
+
+#[test]
+fn accept_needs_only_the_shop_signature() {
+    let f = setup();
+    let id = f.sell(AMOUNT);
+    f.env.mock_auths(&[MockAuth {
+        address: &f.shop,
+        invoke: &MockAuthInvoke {
+            contract: &f.market.address,
+            fn_name: "accept",
+            args: (id,).into_val(&f.env),
+            sub_invokes: &[],
+        },
+    }]);
+    f.market.accept(&id);
+    assert_eq!(f.bal(&f.escrow(id)), AMOUNT);
+}
+
+#[test]
+fn a_penalized_shop_can_top_up_and_be_activated_again() {
+    let f = setup();
+    let id = f.sell(AMOUNT);
+    f.market.accept(&id);
+    f.market.withdraw_stake(&f.shop, &(STAKE - 50 * UNIT));
+    f.market.give_up(&id);
+    assert!(!f.market.merchant(&f.shop).active);
+    assert!(f.market.try_set_active(&f.shop, &true).is_err());
+
+    f.market.add_stake(&f.shop, &(FEE + PENALTY));
+    f.market.set_active(&f.shop, &true);
+    assert_eq!(f.market.merchant(&f.shop).stake, 50 * UNIT);
+}

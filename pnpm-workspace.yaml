@@ -1,0 +1,9 @@
+packages:
+  - web
+  - zk
+  - relayer
+  - scripts
+
+overrides:
+  # @stellar/stellar-sdk allows axios releases with high-severity advisories.
+  axios: ^1.21.2

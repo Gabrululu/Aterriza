@@ -182,10 +182,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
+name = "aterriza-credential"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
+name = "aterriza-market"
+version = "0.1.0"
+dependencies = [
+ "aterriza-resolver",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "aterriza-prize"
 version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "aterriza-resolver"
+version = "0.1.0"
+dependencies = [
  "soroban-sdk",
 ]
 

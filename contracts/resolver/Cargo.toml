@@ -1,0 +1,13 @@
+[package]
+name = "aterriza-resolver"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Aterriza: dispute_resolver role of the Trustless Work escrows opened by one market"
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }

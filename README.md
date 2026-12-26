@@ -80,10 +80,10 @@ stellar contract build     # builds target/wasm32v1-none/release/aterriza_prize.
 
 ## Try it on testnet
 
-Needs the Stellar CLI and Node 22.12+. PowerShell, from the repo root:
+Needs the Stellar CLI, Node 22.12+ and pnpm 10+. PowerShell, from the repo root:
 
 ```powershell
-cd scripts; npm install; cd ..
+pnpm install               # once, installs every JavaScript package
 $C   = "CBHCDHHT6ZM26QO2UP5CMNRNKLSBABSCOU5F2A4JGY7JECWNPCOYQSDS"
 $XLM = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
 
@@ -126,13 +126,13 @@ Two things to know:
 ```powershell
 # Terminal 1: relayer
 stellar keys generate relayer --network testnet --fund
-cd relayer; npm install
+pnpm install; cd relayer
 $env:RELAYER_SECRET    = (stellar keys secret relayer)
 $env:PRIZE_CONTRACT_ID = "CBHCDHHT6ZM26QO2UP5CMNRNKLSBABSCOU5F2A4JGY7JECWNPCOYQSDS"
-npm start
+pnpm start
 
 # Terminal 2: claim page
-cd web; npm install; copy .env.example .env.local; npm run dev
+cd web; copy .env.example .env.local; pnpm run dev
 ```
 
 Then lock a prize (see "Try it on testnet", using a fresh key file such as `.link-key-1.json`) and build its link:

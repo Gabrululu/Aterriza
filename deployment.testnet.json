@@ -1,0 +1,29 @@
+{
+  "credential": "CB5W2MQ22VML4LISK5NIR35HAEBBS6CZDGIZIYEG7QVHYI5X6JQYB3NP",
+  "market": "CBO5EUZA3K6UCWUUAIEK2L7D3FW5XD6L7U25AHJAUVJQEFQ3XH7KRXKQ",
+  "resolver": "CDQFCLPSFMB3ZELPN2UAUH7BF35M6ERI7OVH4VZKC5KQWU6V7VSCVEFE",
+  "escrows": [
+    "CBGVGBBXWL22ISV55WE2HORSTQQ4U6BRLTTY676OYVEEN3KPSGT3K3GC",
+    "CAKV2NQLFNV6KRXWMOIBOANOD4YT2XIABCRDCKWEW6CTMMR4Z55R33IS"
+  ],
+  "orders": [
+    "Completed",
+    "Refunded"
+  ],
+  "usdc": {
+    "winner": "30200000",
+    "bodega": "19940000"
+  },
+  "bodega": {
+    "active": false,
+    "area": "Rimac",
+    "box_key": "103de107132781de5c070bfea0c28390d8b7f09f11d129955d61d47d2e846df3",
+    "completed": 1,
+    "failed": 1,
+    "locked": "0",
+    "methods": 3,
+    "name": "Bodega de prueba",
+    "rate": 340,
+    "stake": "49740000"
+  }
+}

@@ -9,3 +9,6 @@ dist/
 .stellar/
 .DS_Store
 .link-key*.json
+tw/
+contracts/market/test_snapshots/
+contracts/credential/test_snapshots/
