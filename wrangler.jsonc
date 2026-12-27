@@ -1,0 +1,6 @@
+// Cloudflare: serve the built web app as static assets. The relayer runs elsewhere.
+{
+  "name": "aterriza",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./web/dist" }
+}
