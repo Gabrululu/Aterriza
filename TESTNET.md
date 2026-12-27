@@ -1,5 +1,35 @@
 # Testnet evidence
 
+## Full flow in the web app, 2026-12-27
+
+Organizer, bodega and winner each signed with a passkey smart account; the relayer paid every fee.
+
+| Contract | Id |
+|---|---|
+| Prize | [`CDSUR47EVZDI4KTIN3IDTFUWRC7WBSQFFXMYXATSOA34F3Q2X45EOC3A`](https://stellar.expert/explorer/testnet/contract/CDSUR47EVZDI4KTIN3IDTFUWRC7WBSQFFXMYXATSOA34F3Q2X45EOC3A) |
+| Credential (ZK verifier) | [`CBCRXLKDCV6JRTUPC3CNZAVFTYMU25SPLIX763S23UIMUADOKDRYD6K6`](https://stellar.expert/explorer/testnet/contract/CBCRXLKDCV6JRTUPC3CNZAVFTYMU25SPLIX763S23UIMUADOKDRYD6K6) |
+| Market | [`CA7SALTMQWZ5SQWG7I33AGGGKTJJMM7GJ4FATDCAX7CZJ43IKGG72ULG`](https://stellar.expert/explorer/testnet/contract/CA7SALTMQWZ5SQWG7I33AGGGKTJJMM7GJ4FATDCAX7CZJ43IKGG72ULG) |
+| Resolver | [`CARJ76V54ZT3BMJDBPGBFYFVDEYLFEAMQWSJJIGNWUWI5JHB6RTUUKFB`](https://stellar.expert/explorer/testnet/contract/CARJ76V54ZT3BMJDBPGBFYFVDEYLFEAMQWSJJIGNWUWI5JHB6RTUUKFB) |
+
+| Step | Transaction |
+|---|---|
+| Bodega joins the circle (passkey account) | [`ae7bfc57…`](https://stellar.expert/explorer/testnet/tx/ae7bfc57085402af09dcb90ef25b611d861828c424cd0fe557c0cc2c19cdca11) |
+| Organizer sponsors the bodega's stake | [`fe8c5b12…`](https://stellar.expert/explorer/testnet/tx/fe8c5b121776b538782cb589bfe0ee4ab665864589f7732ff0e52e96b68830aa) |
+| Organizer approves the bodega | [`e9bece6f…`](https://stellar.expert/explorer/testnet/tx/e9bece6fb687a94508dfbbd108469661aeadc89ef67b4ce8d9ff39a380181926) |
+| Organizer funds a prize | [`601cf2f9…`](https://stellar.expert/explorer/testnet/tx/601cf2f9e1fe4846460d241ed24c0bc562d9effd919e4ecadaa343669f771af8) |
+| Winner's passkey smart account is created | [`c27bbe35…`](https://stellar.expert/explorer/testnet/tx/c27bbe3530bbbfe7c470759280850156acbd8ac8a42d00111ddb42d9feca3cde) |
+| Winner claims the prize | [`ed5a2952…`](https://stellar.expert/explorer/testnet/tx/ed5a29526fa8e153f23529c7d615fa0347dd4faf6823f6ad04803f157de5f6fa) |
+| Organizer publishes the list of registered people | [`d4c2c2b4…`](https://stellar.expert/explorer/testnet/tx/d4c2c2b4a9e93ccb34b65212f3aef7dee5d4524f8ade9a56469d6e74c918913b) |
+| Winner verifies in zero knowledge (proof made in the browser) | [`1893640c…`](https://stellar.expert/explorer/testnet/tx/1893640cf05c3b201a0a51c4a11a9001f2a62d93bd9fcbe9bc6cb194da002db6) |
+| Winner sells 2 USDC | [`9a83433c…`](https://stellar.expert/explorer/testnet/tx/9a83433c9df3306f39f8d994fa4502f10ca0f4595af3ae47681678b773f96689) |
+| Bodega accepts: a Trustless Work escrow is deployed and funded | [`dfb2ae29…`](https://stellar.expert/explorer/testnet/tx/dfb2ae294b0751e3bf1bef2066aa5e2cadbee5e1893d97353dc777ac1c3b3531) |
+| Bodega marks the soles as paid | [`63b237eb…`](https://stellar.expert/explorer/testnet/tx/63b237eb14f69c9bc5c3a8f5e05a0d140b03a18abe36e14bb43ca0bb93877d2e) |
+| Winner confirms; the escrow pays the bodega | [`308d8ffb…`](https://stellar.expert/explorer/testnet/tx/308d8ffb1ea94608a0bc041a357ca75839e12acdb298b662c79df27cbed755f2) |
+
+## Scripted run (sale and refund), 2026-12-26
+
+An earlier version of the contracts, driven from the command line. It also covers the refund path.
+
 Run of `zk/testnet-sale.mjs` on Stellar testnet, 2026-12-26.
 
 | Contract | Id |

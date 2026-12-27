@@ -13,7 +13,7 @@ import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Address } from "@stellar/stellar-sdk";
 import * as snarkjs from "snarkjs";
-import { addressField, be32, merkle, poseidon, proofHex, randomSecret } from "./lib.mjs";
+import { addressField, be32, hash, merkle, proofHex, randomSecret } from "./lib.mjs";
 
 const USDC = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"; // Circle testnet USDC
 const USDC_ASSET = "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
@@ -92,9 +92,8 @@ invoke(market, "organizer", "set_resolver", "--resolver", resolver);
 console.log({ credential, market, resolver });
 
 step("the organizer registers the winner; the winner proves it in zero knowledge");
-const hash = await poseidon();
 const secret = randomSecret();
-const { siblings } = merkle(hash, [hash(secret)], 0);
+const { siblings } = merkle([hash(secret)], 0);
 const field = (a) => addressField(new Address(a).toScVal().toXDR());
 const { proof, publicSignals } = await snarkjs.groth16.fullProve(
   { secret, index: 0, siblings, scope: await field(credential), account: await field(winner) },
@@ -102,7 +101,7 @@ const { proof, publicSignals } = await snarkjs.groth16.fullProve(
   path("build/human.zkey"),
 );
 const [root, nullifier] = publicSignals.map(be32);
-invoke(credential, "organizer", "set_root", "--root", root);
+invoke(credential, "organizer", "publish", "--root", root, "--members", JSON.stringify([be32(hash(secret))]));
 invoke(credential, "winner", "verify", "--account", winner, "--proof", JSON.stringify(proofHex(proof)), "--root", root, "--nullifier", nullifier);
 
 step("the bodega joins the circle with a stake and the admin approves it");

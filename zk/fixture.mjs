@@ -2,16 +2,15 @@
 import { writeFileSync } from "node:fs";
 import { Address, StrKey } from "@stellar/stellar-sdk";
 import * as snarkjs from "snarkjs";
-import { FIELD, addressField, be32, merkle, poseidon, proofHex } from "./lib.mjs";
+import { FIELD, addressField, be32, hash, merkle, proofHex } from "./lib.mjs";
 
 const contract = StrKey.encodeContract(Buffer.alloc(32, 1));
 const account = StrKey.encodeContract(Buffer.alloc(32, 2));
 const field = (a) => addressField(new Address(a).toScVal().toXDR());
 
-const hash = await poseidon();
 const secret = 123456789n;
 const leaves = [hash(11n), hash(secret), hash(33n)];
-const { root, siblings } = merkle(hash, leaves, 1);
+const { root, siblings } = merkle(leaves, 1);
 
 const input = { secret, index: 1, siblings, scope: await field(contract), account: await field(account) };
 const { proof, publicSignals } = await snarkjs.groth16.fullProve(input, "build/human.wasm", "build/human.zkey");

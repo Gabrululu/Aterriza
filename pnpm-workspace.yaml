@@ -7,3 +7,5 @@ packages:
 overrides:
   # @stellar/stellar-sdk allows axios releases with high-severity advisories.
   axios: ^1.21.2
+  # Same for semver, pulled in by @stellar/freighter-api.
+  semver@7: ^7.8.6

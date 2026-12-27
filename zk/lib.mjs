@@ -1,16 +1,14 @@
 // Off-chain half of the credential: identities, the issuer's Merkle tree,
 // proofs, and their byte encoding for the Soroban contract.
 // Runs in Node and, bundled, in the browser.
-import { buildPoseidon } from "circomlibjs";
+import { poseidon1, poseidon2 } from "poseidon-lite";
 
 export const DEPTH = 16;
 /** Scalar field of BN254: every circuit signal is smaller than this. */
 export const FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 
-export async function poseidon() {
-  const p = await buildPoseidon("bn128");
-  return (...inputs) => BigInt(p.F.toString(p(inputs)));
-}
+/** Poseidon over BN254 with the circomlib parameters, as the circuit uses it. */
+export const hash = (...inputs) => (inputs.length === 1 ? poseidon1(inputs) : poseidon2(inputs));
 
 export function randomSecret() {
   const bytes = crypto.getRandomValues(new Uint8Array(31));
@@ -24,7 +22,7 @@ export async function addressField(scValXdr) {
 }
 
 /** Root and, for one leaf, its path in a fixed-depth tree padded with zeros. */
-export function merkle(hash, leaves, index) {
+export function merkle(leaves, index) {
   if (leaves.length > 2 ** DEPTH) throw new Error("tree is full");
   let level = leaves.slice();
   let empty = 0n;

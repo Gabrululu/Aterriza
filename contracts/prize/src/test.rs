@@ -231,3 +231,25 @@ fn address_encoding_matches_client() {
     want.extend_from_slice(&[0u8; 8 + 32]);
     assert_eq!(got, want);
 }
+
+#[test]
+fn a_batch_creates_one_prize_per_link_key() {
+    let f = setup();
+    let keys = soroban_sdk::vec![&f.env, pubkey(&f), pubkey(&f), pubkey(&f)];
+    let ids = f.client.create_batch(
+        &f.organizer,
+        &f.token.address,
+        &10_0000000,
+        &keys,
+        &(T0 + 7 * DAY),
+    );
+    assert_eq!(ids, soroban_sdk::vec![&f.env, 0, 1, 2]);
+    assert_eq!(f.token.balance(&f.client.address), 30_0000000);
+    assert_eq!(f.client.get(&2).amount, 10_0000000);
+
+    let empty = soroban_sdk::vec![&f.env];
+    assert!(f
+        .client
+        .try_create_batch(&f.organizer, &f.token.address, &1, &empty, &(T0 + DAY))
+        .is_err());
+}

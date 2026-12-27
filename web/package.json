@@ -9,14 +9,24 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@albedo-link/intent": "0.12.0",
+    "@creit.tech/xbull-wallet-connect": "0.4.0",
+    "@lobstrco/signer-extension-api": "2.0.0",
+    "@stellar/freighter-api": "6.0.0",
     "@stellar/stellar-sdk": "^17.4.0",
+    "aterriza-zk": "workspace:*",
     "buffer": "^6.0.3",
+    "poseidon-lite": "^0.3.0",
+    "qrcode": "^1.5.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "smart-account-kit": "0.11.1"
+    "smart-account-kit": "0.11.1",
+    "snarkjs": "0.8.1",
+    "tweetnacl": "^1.0.3"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.1.1",

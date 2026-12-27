@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Address } from "@stellar/stellar-sdk";
 import * as snarkjs from "snarkjs";
-import { addressField, be32, merkle, poseidon, proofHex, randomSecret } from "./lib.mjs";
+import { addressField, be32, hash, merkle, proofHex, randomSecret } from "./lib.mjs";
 
 const [issuer = "organizer", account = "winner"] = process.argv.slice(2);
 const path = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -33,17 +33,16 @@ const invoke = (source, ...args) =>
   stellar("contract", "invoke", "--id", contract, "--source-account", source, "--network", "testnet", "--", ...args);
 
 console.log("2/4 building the proof");
-const hash = await poseidon();
 const secret = randomSecret();
-const { siblings } = merkle(hash, [hash(secret)], 0);
+const { siblings } = merkle([hash(secret)], 0);
 const input = { secret, index: 0, siblings, scope: await field(contract), account: await field(accountAddress) };
 const started = Date.now();
 const { proof, publicSignals } = await snarkjs.groth16.fullProve(input, path("build/human.wasm"), path("build/human.zkey"));
 console.log(`    done in ${Date.now() - started} ms`);
 const [root, nullifier] = publicSignals.map(be32);
 
-console.log("3/4 publishing the root");
-invoke(issuer, "set_root", "--root", root);
+console.log("3/4 publishing the member list");
+invoke(issuer, "publish", "--root", root, "--members", JSON.stringify([be32(hash(secret))]));
 
 console.log("4/4 verifying on-chain");
 invoke(account, "verify", "--account", accountAddress, "--proof", JSON.stringify(proofHex(proof)), "--root", root, "--nullifier", nullifier);

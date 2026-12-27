@@ -5,15 +5,22 @@
     "setup": "node setup.mjs",
     "fixture": "node fixture.mjs",
     "testnet-check": "node testnet-check.mjs",
-    "testnet-sale": "node testnet-sale.mjs"
+    "testnet-sale": "node testnet-sale.mjs",
+    "deploy": "node deploy.mjs",
+    "handoff": "node handoff.mjs"
   },
   "license": "MIT",
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0",
     "circomlib": "^2.0.5",
-    "circomlibjs": "^0.2.0",
+    "poseidon-lite": "^0.3.0",
     "snarkjs": "^0.8.1"
   },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "exports": {
+    "./lib": "./lib.mjs",
+    "./wasm": "./build/human.wasm",
+    "./zkey": "./build/human.zkey"
+  }
 }

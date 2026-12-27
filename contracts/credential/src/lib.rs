@@ -23,7 +23,7 @@ use soroban_sdk::{
     crypto::bn254::{Bn254Fr, Bn254G1Affine, Bn254G2Affine},
     panic_with_error, vec,
     xdr::ToXdr,
-    Address, Bytes, BytesN, Env, U256,
+    Address, Bytes, BytesN, Env, Vec, U256,
 };
 
 /// BN254 scalar field modulus, big-endian.
@@ -31,6 +31,8 @@ const FIELD: [u8; 32] = [
     0x30, 0x64, 0x4e, 0x72, 0xe1, 0x31, 0xa0, 0x29, 0xb8, 0x50, 0x45, 0xb6, 0x81, 0x81, 0x58, 0x5d,
     0x28, 0x33, 0xe8, 0x48, 0x79, 0xb9, 0x70, 0x91, 0x43, 0xe1, 0xf5, 0x93, 0xf0, 0x00, 0x00, 0x01,
 ];
+/// The member list lives in one ledger entry, which bounds its size.
+const MAX_MEMBERS: u32 = 500;
 const TTL_MIN: u32 = 30 * 17_280;
 const TTL_MAX: u32 = 120 * 17_280;
 
@@ -42,6 +44,7 @@ pub enum Error {
     NullifierUsed = 2,
     InvalidNullifier = 3,
     InvalidProof = 4,
+    TooManyMembers = 5,
 }
 
 #[contracttype]
@@ -58,6 +61,7 @@ enum Key {
     Root(BytesN<32>),
     Nullifier(BytesN<32>),
     Level(Address),
+    Leaves,
 }
 
 #[contractevent]
@@ -80,19 +84,41 @@ impl CredentialContract {
         env.storage().instance().set(&Key::Issuer, &issuer);
     }
 
-    /// Publish the tree root after registering people. Earlier roots stay valid,
-    /// so a proof made before a new registration still works. There is no
-    /// revocation: deploy a new credential per event.
-    pub fn set_root(env: Env, root: BytesN<32>) {
-        let issuer: Address = env.storage().instance().get(&Key::Issuer).unwrap();
-        issuer.require_auth();
+    /// Publish the registered identities and their tree root. The list is what a
+    /// person needs to build their proof without any server; the contract does
+    /// not recompute the root, because the issuer is trusted for both.
+    ///
+    /// Earlier roots stay valid, so a proof made before a new registration still
+    /// works. There is no revocation: deploy a new credential per event.
+    pub fn publish(env: Env, root: BytesN<32>, members: Vec<BytesN<32>>) {
+        issuer(&env).require_auth();
+        if members.len() > MAX_MEMBERS {
+            panic_with_error!(&env, Error::TooManyMembers);
+        }
+        let store = env.storage().persistent();
         let key = Key::Root(root.clone());
-        env.storage().persistent().set(&key, &true);
-        env.storage()
-            .persistent()
-            .extend_ttl(&key, TTL_MIN, TTL_MAX);
+        store.set(&key, &true);
+        store.extend_ttl(&key, TTL_MIN, TTL_MAX);
+        store.set(&Key::Leaves, &members);
+        store.extend_ttl(&Key::Leaves, TTL_MIN, TTL_MAX);
         env.storage().instance().extend_ttl(TTL_MIN, TTL_MAX);
         RootPublished { root }.publish(&env);
+    }
+
+    pub fn set_issuer(env: Env, new_issuer: Address) {
+        issuer(&env).require_auth();
+        env.storage().instance().set(&Key::Issuer, &new_issuer);
+    }
+
+    pub fn issuer(env: Env) -> Address {
+        issuer(&env)
+    }
+
+    pub fn members(env: Env) -> Vec<BytesN<32>> {
+        env.storage()
+            .persistent()
+            .get(&Key::Leaves)
+            .unwrap_or(Vec::new(&env))
     }
 
     /// Give `account` level 1 against a proof bound to it.
@@ -142,6 +168,10 @@ impl CredentialContract {
             .get(&Key::Level(account))
             .unwrap_or(0)
     }
+}
+
+fn issuer(env: &Env) -> Address {
+    env.storage().instance().get(&Key::Issuer).unwrap()
 }
 
 /// sha256 of the address XDR, truncated to 31 bytes so it fits the field.

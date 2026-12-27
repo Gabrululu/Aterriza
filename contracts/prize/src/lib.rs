@@ -17,7 +17,7 @@
 
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, token,
-    xdr::ToXdr, Address, Bytes, BytesN, Env,
+    xdr::ToXdr, Address, Bytes, BytesN, Env, Vec,
 };
 
 /// Domain separator so a claim signature can never be replayed in another context.
@@ -67,7 +67,11 @@ pub enum Error {
     NotOpen = 4,
     Expired = 5,
     NotExpired = 6,
+    BadBatch = 7,
 }
+
+/// Largest batch that fits comfortably in one transaction.
+const MAX_BATCH: u32 = 20;
 
 #[contractevent]
 pub struct Created {
@@ -111,35 +115,50 @@ impl PrizeContract {
         expires_at: u64,
     ) -> Result<u32, Error> {
         organizer.require_auth();
-        if amount <= 0 {
-            return Err(Error::InvalidAmount);
-        }
-        let now = env.ledger().timestamp();
-        if expires_at <= now {
-            return Err(Error::InvalidExpiry);
-        }
-
-        let id: u32 = env.storage().instance().get(&DataKey::NextId).unwrap_or(0);
-        env.storage().instance().set(&DataKey::NextId, &(id + 1));
-
+        Self::check(&env, amount, expires_at)?;
         token::Client::new(&env, &token).transfer(
             &organizer,
-            &env.current_contract_address(),
+            env.current_contract_address(),
             &amount,
         );
+        Ok(Self::open(&env, organizer, token, amount, claim_key, expires_at))
+    }
 
-        let prize = Prize {
-            organizer: organizer.clone(),
-            token: token.clone(),
-            amount,
-            claim_key,
-            expires_at,
-            status: Status::Open,
-        };
-        Self::save(&env, id, &prize);
+    /// The same prize for several winners with one signature: one link key each.
+    pub fn create_batch(
+        env: Env,
+        organizer: Address,
+        token: Address,
+        amount: i128,
+        claim_keys: Vec<BytesN<32>>,
+        expires_at: u64,
+    ) -> Result<Vec<u32>, Error> {
+        organizer.require_auth();
+        Self::check(&env, amount, expires_at)?;
+        if claim_keys.is_empty() || claim_keys.len() > MAX_BATCH {
+            return Err(Error::BadBatch);
+        }
+        let total = amount
+            .checked_mul(claim_keys.len() as i128)
+            .ok_or(Error::InvalidAmount)?;
+        token::Client::new(&env, &token).transfer(
+            &organizer,
+            env.current_contract_address(),
+            &total,
+        );
 
-        Created { id, organizer, token, amount, expires_at }.publish(&env);
-        Ok(id)
+        let mut ids = Vec::new(&env);
+        for claim_key in claim_keys.iter() {
+            ids.push_back(Self::open(
+                &env,
+                organizer.clone(),
+                token.clone(),
+                amount,
+                claim_key,
+                expires_at,
+            ));
+        }
+        Ok(ids)
     }
 
     /// Pay the prize to `to`. `signature` must be an ed25519 signature, made
@@ -221,6 +240,47 @@ impl PrizeContract {
             .persistent()
             .get(&DataKey::Prize(id))
             .ok_or(Error::NotFound)
+    }
+
+    fn check(env: &Env, amount: i128, expires_at: u64) -> Result<(), Error> {
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        if expires_at <= env.ledger().timestamp() {
+            return Err(Error::InvalidExpiry);
+        }
+        Ok(())
+    }
+
+    /// Record a prize whose funds are already in this contract.
+    fn open(
+        env: &Env,
+        organizer: Address,
+        token: Address,
+        amount: i128,
+        claim_key: BytesN<32>,
+        expires_at: u64,
+    ) -> u32 {
+        let id: u32 = env.storage().instance().get(&DataKey::NextId).unwrap_or(0);
+        env.storage().instance().set(&DataKey::NextId, &(id + 1));
+        let prize = Prize {
+            organizer: organizer.clone(),
+            token: token.clone(),
+            amount,
+            claim_key,
+            expires_at,
+            status: Status::Open,
+        };
+        Self::save(env, id, &prize);
+        Created {
+            id,
+            organizer,
+            token,
+            amount,
+            expires_at,
+        }
+        .publish(env);
+        id
     }
 
     fn save(env: &Env, id: u32, prize: &Prize) {

@@ -31,7 +31,7 @@ fn setup() -> Fx {
     env.register_at(&id, CredentialContract, (Address::generate(&env),));
     let client = CredentialContractClient::new(&env, &id);
     let root = hex(&env, f::ROOT);
-    client.set_root(&root);
+    client.publish(&root, &soroban_sdk::vec![&env, root.clone()]);
     Fx {
         account: address(f::ACCOUNT),
         proof: Proof {

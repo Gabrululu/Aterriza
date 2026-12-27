@@ -25,7 +25,7 @@ use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
     panic_with_error, symbol_short, token, vec, Address, Bytes, BytesN, ContractExecutable, Env,
-    IntoVal, String,
+    IntoVal, String, Vec,
 };
 
 /// Trustless Work keeps 0.3% of every release and dispute resolution.
@@ -35,6 +35,7 @@ const BPS: i128 = 10_000;
 const UNIT: i128 = 10_000_000;
 const DAY: u64 = 86_400;
 const MAX_DETAILS: u32 = 256;
+const MAX_MERCHANTS: u32 = 100;
 const TTL_MIN: u32 = 30 * 17_280;
 const TTL_MAX: u32 = 120 * 17_280;
 
@@ -73,6 +74,8 @@ pub enum Error {
     DeadlinePassed = 15,
     DeadlineNotReached = 16,
     NotEnoughStake = 17,
+    NotAllowedToStake = 18,
+    CircleFull = 19,
 }
 
 #[contracttype]
@@ -114,6 +117,9 @@ pub struct Merchant {
     /// Set by the circle admin.
     pub active: bool,
     pub stake: i128,
+    /// Who put up the stake and gets it back: the shop itself, or the circle
+    /// admin sponsoring it.
+    pub backer: Address,
     /// Part of the stake reserved by orders in progress.
     pub locked: i128,
     pub completed: u32,
@@ -158,6 +164,7 @@ enum Key {
     Merchant(Address),
     Order(u32),
     Spent(Address, u64),
+    Merchants,
 }
 
 #[contractevent]
@@ -187,7 +194,16 @@ impl MarketContract {
 
     // ------------------------------------------------------------------ shops
 
-    /// Apply to the circle with a USDC stake. The admin still has to approve.
+    /// Hand the circle to another admin.
+    pub fn set_admin(env: Env, admin: Address) {
+        let mut c = config(&env);
+        c.admin.require_auth();
+        c.admin = admin;
+        env.storage().instance().set(&Key::Config, &c);
+    }
+
+    /// Apply to the circle. The stake can be zero here and come later, from the
+    /// shop or from a sponsor. The admin still has to approve.
     pub fn join(
         env: Env,
         merchant: Address,
@@ -207,17 +223,27 @@ impl MarketContract {
         {
             panic_with_error!(&env, Error::MerchantExists);
         }
-        if stake < c.min_stake {
-            panic_with_error!(&env, Error::NotEnoughStake);
+        if stake < 0 {
+            panic_with_error!(&env, Error::InvalidAmount);
         }
         if methods == 0 || methods > (METHOD_YAPE | METHOD_CASH) || rate == 0 {
             panic_with_error!(&env, Error::InvalidMethod);
         }
-        token::Client::new(&env, &c.token).transfer(
-            &merchant,
-            env.current_contract_address(),
-            &stake,
-        );
+        let key = Key::Merchants;
+        let mut all: Vec<Address> = env.storage().instance().get(&key).unwrap_or(Vec::new(&env));
+        if all.len() >= MAX_MERCHANTS {
+            panic_with_error!(&env, Error::CircleFull);
+        }
+        all.push_back(merchant.clone());
+        env.storage().instance().set(&key, &all);
+        env.storage().instance().extend_ttl(TTL_MIN, TTL_MAX);
+        if stake > 0 {
+            token::Client::new(&env, &c.token).transfer(
+                &merchant,
+                env.current_contract_address(),
+                &stake,
+            );
+        }
         let m = Merchant {
             name,
             area,
@@ -226,6 +252,7 @@ impl MarketContract {
             box_key,
             active: false,
             stake,
+            backer: merchant.clone(),
             locked: 0,
             completed: 0,
             failed: 0,
@@ -255,29 +282,37 @@ impl MarketContract {
         save_merchant(&env, &merchant, &m);
     }
 
-    /// Top up the stake, for example after paying a penalty. A shop that was
-    /// deactivated still needs the admin to activate it again.
-    pub fn add_stake(env: Env, merchant: Address, amount: i128) {
-        merchant.require_auth();
+    /// Put stake behind a shop: the shop itself, or the circle admin sponsoring
+    /// it. The stake has a single owner; it can change only once it is empty. A
+    /// shop that was deactivated still needs the admin to activate it again.
+    pub fn add_stake(env: Env, funder: Address, merchant: Address, amount: i128) {
+        funder.require_auth();
         let c = config(&env);
         if amount <= 0 {
             panic_with_error!(&env, Error::InvalidAmount);
         }
         let mut m = load_merchant(&env, &merchant);
+        if funder != merchant && funder != c.admin {
+            panic_with_error!(&env, Error::NotAllowedToStake);
+        }
+        if m.stake > 0 && funder != m.backer {
+            panic_with_error!(&env, Error::NotAllowedToStake);
+        }
         token::Client::new(&env, &c.token).transfer(
-            &merchant,
+            &funder,
             env.current_contract_address(),
             &amount,
         );
         m.stake += amount;
+        m.backer = funder;
         save_merchant(&env, &merchant, &m);
     }
 
-    /// Take back stake that no order in progress is holding.
+    /// The stake's owner takes back what no order in progress is holding.
     pub fn withdraw_stake(env: Env, merchant: Address, amount: i128) {
-        merchant.require_auth();
         let c = config(&env);
         let mut m = load_merchant(&env, &merchant);
+        m.backer.require_auth();
         if amount <= 0 || amount > m.stake - m.locked {
             panic_with_error!(&env, Error::NotEnoughStake);
         }
@@ -288,9 +323,17 @@ impl MarketContract {
         save_merchant(&env, &merchant, &m);
         token::Client::new(&env, &c.token).transfer(
             &env.current_contract_address(),
-            &merchant,
+            &m.backer,
             &amount,
         );
+    }
+
+    /// Replace the key users encrypt their details to (new phone, new browser).
+    pub fn set_box_key(env: Env, merchant: Address, box_key: BytesN<32>) {
+        merchant.require_auth();
+        let mut m = load_merchant(&env, &merchant);
+        m.box_key = box_key;
+        save_merchant(&env, &merchant, &m);
     }
 
     // ----------------------------------------------------------------- orders
@@ -499,6 +542,14 @@ impl MarketContract {
 
     pub fn merchant(env: Env, merchant: Address) -> Merchant {
         load_merchant(&env, &merchant)
+    }
+
+    /// Every shop that applied to the circle.
+    pub fn merchants(env: Env) -> Vec<Address> {
+        env.storage()
+            .instance()
+            .get(&Key::Merchants)
+            .unwrap_or(Vec::new(&env))
     }
 
     pub fn order(env: Env, id: u32) -> Order {

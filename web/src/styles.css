@@ -29,3 +29,20 @@ button.primary:disabled { opacity: 0.55; cursor: not-allowed; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 a { color: var(--ink); }
+nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; }
+nav a { padding: 0.35rem 0.8rem; border-radius: 999px; border: 1px solid var(--line); text-decoration: none; font-size: 0.85rem; }
+nav a.on { background: var(--ink); color: var(--card); border-color: var(--ink); }
+h2 { margin: 0 0 0.75rem; font-size: 1.15rem; }
+button:not(.primary):not(.link) { width: 100%; margin-top: 0.6rem; padding: 0.75rem 1rem; font-size: 0.95rem; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 0.8rem; cursor: pointer; }
+button.link { padding: 0 0.4rem; background: none; border: 0; color: var(--accent); cursor: pointer; text-decoration: underline; font: inherit; }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+label { display: block; margin-top: 0.8rem; font-size: 0.85rem; color: var(--muted); }
+label.check { display: flex; gap: 0.5rem; align-items: center; }
+input:not([type="checkbox"]), select, textarea { display: block; width: 100%; margin-top: 0.3rem; padding: 0.7rem; font: inherit; font-size: 1rem; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 0.6rem; }
+summary { cursor: pointer; margin-top: 0.8rem; font-size: 0.9rem; }
+details.card > summary { margin-top: 0; }
+article + article { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 0.4rem; }
+.account { margin: 0; font-size: 0.85rem; color: var(--muted); }
+code.block { display: block; padding: 0.6rem; border: 1px dashed var(--line); border-radius: 0.6rem; word-break: break-all; font-size: 0.8rem; }
+.qr { display: block; width: 100%; max-width: 15rem; margin: 0 auto; }
+@media print { nav, header, footer, button, .account, .card:not(:has(.qr)) { display: none !important; } }

@@ -34,6 +34,7 @@ struct Fx {
     market: MarketContractClient<'static>,
     credential: MockCredentialClient<'static>,
     token: TokenClient<'static>,
+    admin: Address,
     user: Address,
     shop: Address,
     tw_fee: Address,
@@ -58,7 +59,7 @@ fn setup() -> Fx {
     let credential_id = env.register(MockCredential, ());
 
     let config = Config {
-        admin,
+        admin: admin.clone(),
         token: sac.address(),
         tw_wasm_hash,
         tw_fee: tw_fee.clone(),
@@ -100,6 +101,7 @@ fn setup() -> Fx {
         env,
         market,
         token,
+        admin,
         user,
         shop,
         tw_fee,
@@ -336,7 +338,47 @@ fn a_penalized_shop_can_top_up_and_be_activated_again() {
     assert!(!f.market.merchant(&f.shop).active);
     assert!(f.market.try_set_active(&f.shop, &true).is_err());
 
-    f.market.add_stake(&f.shop, &(FEE + PENALTY));
+    f.market.add_stake(&f.shop, &f.shop, &(FEE + PENALTY));
     f.market.set_active(&f.shop, &true);
     assert_eq!(f.market.merchant(&f.shop).stake, 50 * UNIT);
+}
+
+#[test]
+fn the_admin_can_sponsor_a_shop_that_has_no_usdc() {
+    let f = setup();
+    let env = &f.env;
+    let shop = Address::generate(env);
+    let mint = StellarAssetClient::new(env, &f.token.address);
+    mint.mint(&f.admin, &STAKE);
+    f.market.join(
+        &shop,
+        &String::from_str(env, "Bodega nueva"),
+        &String::from_str(env, "Comas"),
+        &RATE,
+        &METHOD_CASH,
+        &BytesN::from_array(env, &[9; 32]),
+        &0,
+    );
+    assert_eq!(f.market.merchants().len(), 2);
+    assert!(f.market.try_set_active(&shop, &true).is_err());
+    let stranger = Address::generate(env);
+    assert!(f.market.try_add_stake(&stranger, &shop, &UNIT).is_err());
+
+    f.market.add_stake(&f.admin, &shop, &STAKE);
+    f.market.set_active(&shop, &true);
+    assert_eq!(f.market.merchant(&shop).backer, f.admin);
+    // The shop cannot mix its own money in, nor take the sponsor's.
+    mint.mint(&shop, &UNIT);
+    assert!(f.market.try_add_stake(&shop, &shop, &UNIT).is_err());
+
+    let data = Bytes::new(env);
+    let id = f
+        .market
+        .sell(&f.user, &shop, &AMOUNT, &0, &METHOD_CASH, &data);
+    f.market.accept(&id);
+    f.market.give_up(&id);
+    // The sponsor paid for the failure and takes back the rest.
+    f.market.withdraw_stake(&shop, &(STAKE - FEE - PENALTY));
+    assert_eq!(f.bal(&f.admin), STAKE - FEE - PENALTY);
+    assert_eq!(f.bal(&shop), UNIT);
 }
