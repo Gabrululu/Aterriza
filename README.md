@@ -4,6 +4,8 @@ Event prizes that land in Peruvian soles. A winner who only has a phone claims t
 
 Built for **Stellar Hacks: Full Orbit** (DoraHacks). Started from scratch on 2026-12-16; every line in this repo was written during the submission period. Runs on **Stellar testnet**.
 
+**Live demo (testnet):** https://aterriza.mintedinpe.workers.dev · [on-chain evidence](TESTNET.md)
+
 ## The problem
 
 Community organizers pay small prizes in crypto. To spend one, the winner has to install a wallet, keep a seed phrase, move the funds to an exchange and pass its onboarding. For a few dollars, that is where most prizes die. The bodega on the corner already takes Yape and cash every day.
