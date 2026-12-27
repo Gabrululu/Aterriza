@@ -1,5 +1,6 @@
 // Who is using the app: a passkey smart account or a browser wallet. Contract
 // calls look the same for both.
+import { UserError, t } from "./i18n";
 import { IndexedDBStorage, SmartAccountKit } from "smart-account-kit";
 import { Asset, BASE_FEE, Operation, TransactionBuilder, contract, rpc } from "@stellar/stellar-sdk";
 import { config } from "./config";
@@ -48,7 +49,7 @@ export async function createPasskey(userName: string): Promise<Session> {
 export async function usePasskey(): Promise<Session> {
   try {
     const found = await kit.connectWallet({ fresh: true });
-    if (!found) throw new Error("No encontramos una cuenta para esa llave.");
+    if (!found) throw new UserError(t("No encontramos tu cuenta en este dispositivo.", "We could not find your account on this device."));
     return remember({ address: found.contractId, kind: "passkey" });
   } catch (e) {
     // The passkey exists but its account was never deployed (the relayer was off
@@ -61,12 +62,12 @@ export async function usePasskey(): Promise<Session> {
 
 async function deployPending(credentialId: string): Promise<Session> {
   if (!(await kit.credentials.getAll()).some((c) => c.credentialId === credentialId)) {
-    throw new Error("Esa llave quedó sin cuenta y este navegador no la recuerda. Toca «Crear mi cuenta».");
+    throw new UserError(t("Tu cuenta quedó a medio crear. Toca «Crear mi cuenta».", "Your account was left half created. Tap \"Create my account\"."));
   }
   const { contractId, submitResult } = await kit.credentials.deploy(credentialId, { autoSubmit: true });
   if (!submitResult?.success) {
     const reason = submitResult?.success === false ? submitResult.error.message : "sin respuesta";
-    throw new Error(`No se pudo activar tu cuenta: ${reason}. ¿Está encendido el relayer?`);
+    throw new UserError(`${t("No se pudo activar tu cuenta. Inténtalo otra vez", "Your account could not be activated. Try again")} (${reason}).`);
   }
   return remember({ address: contractId, kind: "passkey" });
 }
@@ -175,5 +176,5 @@ export async function enableUsdc(session: Session) {
     TransactionBuilder.fromXDR(signed, config.networkPassphrase),
   );
   const done = await server.pollTransaction(sent.hash, { attempts: 15 });
-  if (done.status !== "SUCCESS") throw new Error("No se pudo activar USDC en la wallet.");
+  if (done.status !== "SUCCESS") throw new UserError(t("No se pudieron activar los dólares digitales en la billetera.", "Digital dollars could not be enabled in the wallet."));
 }

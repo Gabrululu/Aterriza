@@ -1,10 +1,12 @@
 // Typed reads of the market and small formatting helpers.
 import { getBalance as tokenBalance } from "./chain";
 import { config } from "./config";
+import { t } from "./i18n";
 import { read } from "./session";
 
+export { parseUsdc, soles, toCents, usdc } from "./format";
+
 const { market, token } = config.deployment;
-const UNIT = 10_000_000n;
 
 export interface Shop {
   address: string;
@@ -35,17 +37,15 @@ export interface Order {
   deadline: number;
 }
 
-export const YAPE = 1;
-export const CASH = 2;
-
-export const statusText: Record<Status, string> = {
-  Open: "Esperando a la bodega",
-  Accepted: "La bodega está pagando",
-  Paid: "La bodega dice que pagó",
-  Disputed: "En revisión del organizador",
-  Completed: "Completado",
-  Refunded: "Reembolsado",
-};
+export const statusText = (status: Status) =>
+  ({
+    Open: t("Esperando a la bodega", "Waiting for the shop"),
+    Accepted: t("La bodega está pagando", "The shop is paying"),
+    Paid: t("La bodega dice que pagó", "The shop says it paid"),
+    Disputed: t("El organizador está revisando", "The organizer is reviewing"),
+    Completed: t("Listo", "Done"),
+    Refunded: t("Los dólares volvieron a su dueño", "The dollars went back to their owner"),
+  })[status];
 
 export async function getShop(address: string): Promise<Shop> {
   const raw = await read<Omit<Shop, "address">>(market, "merchant", { merchant: address });
@@ -77,18 +77,5 @@ export async function getOrders(keep: (o: Order) => boolean): Promise<Order[]> {
 }
 
 export const getBalance = (holder: string) => tokenBalance(token, holder);
-
-export const usdc = (amount: bigint) => {
-  const frac = (amount % UNIT).toString().padStart(7, "0").replace(/0+$/, "");
-  return `${amount / UNIT}${frac ? `.${frac}` : ""} USDC`;
-};
-
-export const soles = (cents: bigint | number) => `S/ ${(Number(cents) / 100).toFixed(2)}`;
-
-export function parseUsdc(text: string): bigint {
-  const m = /^\s*(\d{1,9})(?:[.,](\d{1,7}))?\s*$/.exec(text);
-  if (!m) throw new Error("Escribe un monto, por ejemplo 2.50");
-  return BigInt(m[1]) * UNIT + BigInt((m[2] ?? "").padEnd(7, "0"));
-}
 
 export const short = (a: string) => `${a.slice(0, 5)}…${a.slice(-5)}`;

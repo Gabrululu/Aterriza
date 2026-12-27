@@ -1,5 +1,6 @@
 // What stays on this device: the identity secret behind the ZK proof, and each
 // shop's key for reading the payment details sent to it.
+import { UserError, t } from "./i18n";
 import { Address } from "@stellar/stellar-sdk";
 import { Buffer } from "buffer";
 import { DEPTH, addressField, be32, hash, merkle, proofHex, randomSecret } from "aterriza-zk/lib";
@@ -29,9 +30,9 @@ const field = (address: string) => addressField(new Uint8Array(new Address(addre
 /** Prove "I am one of `members`" for `account`, without saying which one. */
 export async function prove(credentialId: string, account: string, members: string[]) {
   const index = members.indexOf(registrationCode());
-  if (index < 0) throw new Error("Tu código todavía no está en la lista del organizador.");
+  if (index < 0) throw new UserError(t("Tu código todavía no está en la lista del organizador.", "Your code is not on the organizer's list yet."));
   const { siblings } = merkle(members.map((m) => BigInt(`0x${m}`)), index);
-  if (siblings.length !== DEPTH) throw new Error("Lista inválida.");
+  if (siblings.length !== DEPTH) throw new UserError(t("La lista de personas tiene un problema. Avisa al organizador.", "There is a problem with the list of people. Tell the organizer."));
 
   // Heavy and only needed here.
   const { groth16 } = await import("snarkjs");

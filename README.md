@@ -14,11 +14,17 @@ Community organizers pay small prizes in crypto. To spend one, the winner has to
 
 1. **Organizer** funds up to 20 prizes with one signature and sends each winner a link.
 2. **Winner** opens the link. A passkey creates a smart account and the prize lands in it. A relayer pays the fee.
-3. **Winner sells** USDC to a bodega, picked from the app or by scanning the QR on its counter. The Yape number is encrypted to that bodega.
+3. **Winner sells** USDC to a bodega, picked from the app or by scanning the QR on its counter. The winner chooses Yape, Plin, another phone wallet or bank app, or cash; the phone number and app are encrypted to that bodega. Peruvian wallets and bank apps pay each other by phone number, so the contract only needs to know "to a phone" or "cash".
 4. **Bodega accepts.** The USDC moves into a [Trustless Work](https://www.trustlesswork.com/) escrow. The bodega pays soles off-chain and the winner confirms, which releases the escrow.
 5. **Higher limits, only when needed.** The organizer registers people once. A winner proves "I am one of them" in zero knowledge, without saying which one, and the proof is verified on-chain.
 
 If something goes wrong: an unpaid order refunds the winner, with compensation taken from the bodega's stake; a "paid but nothing arrived" dispute goes to the organizer, who can only send the funds to the winner or to that bodega.
+
+## Made for people who have never used crypto
+
+- A public landing page explains the flow and converts dollars to soles before anyone signs in.
+- The app speaks plain Spanish and English (switch on every page, or `?lang=en`): fingerprint or face, "digital dollars", deposit, steps you can follow.
+- The **reference exchange rate** (mid-market, updated daily, from [ExchangeRate-API](https://www.exchangerate-api.com) with [currency-api](https://github.com/fawazahmed0/exchange-api) as fallback) is only a guide. Each bodega sets its own price, the app shows how far it is from the reference, and the contract enforces the minimum the winner saw.
 
 ## For the bodega
 
@@ -36,7 +42,7 @@ If something goes wrong: an unpaid order refunds the winner, with compensation t
 | `contracts/resolver` | Dispute resolver role required by the escrow |
 | `zk/` | Circom circuit, proving artifacts, deploy and testnet scripts |
 | `relayer/` | Pays fees for claims, passkey accounts and listed calls of our contracts |
-| `web/` | Winner, bodega and organizer pages (React, smart-account-kit) |
+| `web/` | Landing page plus winner, bodega and organizer pages (React, smart-account-kit) |
 
 Why each Stellar piece: passkey smart accounts (no seed phrase), native BN254 host functions (ZK verification without a third party), Circle USDC, and the Trustless Work escrow for the money in flight.
 
@@ -109,7 +115,7 @@ This is a hackathon prototype; do not use it with real money.
 - The 0.3% Trustless Work fee receiver was taken from observed testnet releases; it is not confirmed by their documentation.
 - `smart-account-kit` has not had an independent audit.
 - A prize link is a bearer secret: whoever opens it first can claim it.
-- The winner's ZK secret and the bodega's decryption key live in that browser. A bodega can switch devices; open orders' Yape numbers are then unreadable.
+- The winner's ZK secret and the bodega's decryption key live in that browser. A bodega can switch devices; open orders' phone numbers are then unreadable.
 - Lists and orders are read directly from the contract, so the app shows the newest 40 orders. An indexer comes next.
 
 ## Legal note

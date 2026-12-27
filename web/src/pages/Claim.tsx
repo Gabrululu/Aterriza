@@ -1,116 +1,127 @@
-// The winner opens the link: a passkey account is created and the prize lands in it.
+// The winner opens the link: an account is created and the prize lands in it.
 import { useEffect, useMemo, useState } from "react";
-import { Prize, formatAmount, getBalance, getPrize, getTokenInfo } from "../chain";
-import { config, contractUrl, txUrl } from "../config";
+import { Prize, getPrize, getTokenInfo } from "../chain";
+import { config, txUrl } from "../config";
+import { soles, toCents, usdc } from "../format";
+import { UserError, locale, t } from "../i18n";
 import { ClaimLink, parseLink, signClaim } from "../link";
-import { short } from "../market";
-import { Session, createPasskey, restoreSession } from "../session";
-import { Card, Feedback, useAction } from "../ui";
+import { useRate } from "../rate";
+import { Session, createPasskey, restoreSession, usePasskey } from "../session";
+import { Card, Feedback, Steps, useAction } from "../ui";
 
-interface Loaded {
-  prize: Prize;
-  symbol: string;
-  decimals: number;
-}
-
-interface Done {
-  account: string;
-  hash: string;
-  balance: bigint;
-}
+const journey = () => [t("Reclama", "Claim"), t("Elige bodega", "Pick a shop"), t("Recibe soles", "Get soles")];
 
 export default function Claim({ hash, onSession }: { hash: string; onSession(s: Session): void }) {
   // Read once: the secret is removed from the address bar after claiming.
   const link = useMemo<ClaimLink | null>(() => parseLink(hash), []);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [prize, setPrize] = useState<Prize | null>(null);
   const [missing, setMissing] = useState(false);
-  const [done, setDone] = useState<Done | null>(null);
+  const [receipt, setReceipt] = useState<string | null>(null);
   const action = useAction();
+  const rate = useRate();
 
   useEffect(() => {
     if (!link) return setMissing(true);
     (async () => {
-      const prize = await getPrize(link.contractId, link.prizeId);
-      setLoaded({ prize, ...(await getTokenInfo(prize.token)) });
+      const found = await getPrize(link.contractId, link.prizeId);
+      // Prizes are paid in digital dollars (7 decimals), which the formatting assumes.
+      if ((await getTokenInfo(found.token)).decimals !== 7) throw new Error("unexpected token");
+      setPrize(found);
     })().catch(() => setMissing(true));
   }, [link]);
 
   if (missing) {
     return (
-      <Card>
-        <p className="error">No encontramos este premio. Revisa que el link esté completo.</p>
+      <Card title={t("No encontramos este premio", "We could not find this prize")}>
+        <p>{t("Revisa que hayas abierto el link completo, tal como te lo enviaron.", "Check that you opened the full link, exactly as you received it.")}</p>
+        <a className="cta" href="#/premio"><i>↘</i> {t("Ya lo reclamé", "I already claimed it")}</a>
       </Card>
     );
   }
-  if (!link || !loaded) return <p className="hint">Buscando tu premio…</p>;
+  if (!link || !prize) return <p className="loading">{t("Buscando tu premio…", "Looking for your prize…")}</p>;
 
-  const { prize, symbol, decimals } = loaded;
-  const amount = `${formatAmount(prize.amount, decimals)} ${symbol}`;
+  const amount = usdc(prize.amount);
+  const inSoles = rate && <p className="approx">≈ {soles(toCents(prize.amount, rate.cents))} {t("hoy", "today")}</p>;
   const open = prize.status === "Open" && Date.now() / 1000 < prize.expiresAt;
 
-  const claim = () =>
-    action.run("Preparando tu cuenta…", async () => {
+  const claim = (existing: boolean) =>
+    action.run(t("Guardando tu premio en tu cuenta…", "Saving the prize to your account…"), async () => {
       const restored = await restoreSession();
-      const session = restored?.kind === "passkey" ? restored : await createPasskey("Ganador");
+      const session = existing
+        ? await usePasskey()
+        : restored?.kind === "passkey"
+          ? restored
+          : await createPasskey(t("Ganador", "Winner"));
       const res = await fetch(`${config.claimRelayerUrl}/claim`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          id: link.prizeId,
-          to: session.address,
-          signature: signClaim(link, session.address),
-        }),
+        body: JSON.stringify({ id: link.prizeId, to: session.address, signature: signClaim(link, session.address) }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error ?? "No se pudo reclamar el premio.");
-      const balance = await getBalance(prize.token, session.address).catch(() => prize.amount);
+      if (!res.ok) {
+        if (data.error) throw new Error(data.error);
+        throw new UserError(t("No se pudo reclamar el premio.", "The prize could not be claimed."));
+      }
       // The secret in the link is spent; drop it from the address bar and history.
       history.replaceState(null, "", `${window.location.pathname}#/claim/done`);
       onSession(session);
-      setDone({ account: session.address, hash: data.hash, balance });
+      setReceipt(data.hash);
     });
 
-  if (done) {
+  if (receipt !== null) {
     return (
-      <Card>
-        <p className="badge ok">Premio recibido</p>
-        <h1>{amount}</h1>
-        <p className="lead">Ya están en tu cuenta. Los cambias a soles cuando tú quieras.</p>
-        <dl className="facts">
-          <dt>Tu saldo</dt>
-          <dd>{formatAmount(done.balance, decimals)} {symbol}</dd>
-          <dt>Tu cuenta</dt>
-          <dd><a href={contractUrl(done.account)} target="_blank" rel="noreferrer">{short(done.account)}</a></dd>
-          <dt>Transacción</dt>
-          <dd><a href={txUrl(done.hash)} target="_blank" rel="noreferrer">{short(done.hash)}</a></dd>
-        </dl>
-        <button className="primary" onClick={() => (window.location.hash = "#/")}>Cobrar en soles</button>
-      </Card>
+      <>
+        <Steps labels={journey()} at={1} />
+        <Card tone="pink">
+          <p className="badge">{t(`¡Ya es tuyo!`, `It's yours!`)}</p>
+          <p className="amount">{amount}</p>
+          {inSoles}
+          <p>{t("Está guardado en tu cuenta. Cámbialo por soles cuando quieras.", "It is saved in your account. Swap it for soles whenever you like.")}</p>
+          <a className="primary" href="#/premio">{t("Cambiar por soles", "Swap for soles")} <span aria-hidden>↘</span></a>
+          <p className="hint">
+            <a href={txUrl(receipt)} target="_blank" rel="noreferrer">{t("Ver comprobante", "See receipt")}</a>
+          </p>
+        </Card>
+      </>
     );
   }
 
+  const closed =
+    prize.status === "Claimed"
+      ? t("Este premio ya fue reclamado. Si fuiste tú, entra a tu cuenta.", "This prize was already claimed. If that was you, sign in to your account.")
+      : prize.status === "Reclaimed"
+        ? t("El organizador retiró este premio porque venció.", "The organizer took this prize back because it expired.")
+        : t("Este premio venció. Habla con el organizador.", "This prize expired. Talk to the organizer.");
+
   return (
-    <Card>
-      <p className={`badge ${open ? "ok" : "off"}`}>
-        {prize.status === "Claimed"
-          ? "Ya reclamado"
-          : prize.status === "Reclaimed"
-            ? "Devuelto al organizador"
-            : open
-              ? "Disponible"
-              : "Vencido"}
-      </p>
-      <h1>{amount}</h1>
-      <p className="lead">
-        Tienes un premio. No necesitas wallet ni cuenta en un exchange: tu huella o rostro crea tu cuenta.
-      </p>
-      {open && (
-        <>
-          <button className="primary" onClick={claim} disabled={action.busy !== null}>Reclamar mi premio</button>
-          <p className="hint">Vence el {new Date(prize.expiresAt * 1000).toLocaleDateString("es-PE")}.</p>
-        </>
-      )}
+    <>
+      <Steps labels={journey()} at={0} />
+      <Card>
+        <p className="badge">{open ? t("Tienes un premio", "You have a prize") : t("No disponible", "Not available")}</p>
+        <p className="amount">{amount}</p>
+        {inSoles}
+        {open ? (
+          <>
+            <p>{t("En dólares digitales. Guárdalo con tu huella o tu rostro: no necesitas instalar nada.", "In digital dollars. Keep it with your fingerprint or face: nothing to install.")}</p>
+            <button className="primary" onClick={() => claim(false)} disabled={action.busy !== null}>
+              {t("Reclamar mi premio", "Claim my prize")} <span aria-hidden>↘</span>
+            </button>
+            <button className="ghost" onClick={() => claim(true)} disabled={action.busy !== null}>
+              {t("Ya tengo cuenta en Aterriza", "I already have an Aterriza account")}
+            </button>
+            <p className="hint">
+              {t("Tienes hasta el", "You have until")}{" "}
+              {new Date(prize.expiresAt * 1000).toLocaleDateString(locale(), { day: "numeric", month: "long" })}.
+            </p>
+          </>
+        ) : (
+          <>
+            <p>{closed}</p>
+            <a className="primary" href="#/premio">{t("Entrar a mi cuenta", "Sign in to my account")}</a>
+          </>
+        )}
+      </Card>
       <Feedback action={action} />
-    </Card>
+    </>
   );
 }

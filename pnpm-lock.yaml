@@ -32,6 +32,12 @@ importers:
       '@creit.tech/xbull-wallet-connect':
         specifier: 0.4.0
         version: 0.4.0
+      '@fontsource-variable/dm-sans':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/anton':
+        specifier: ^6.0.1
+        version: 6.0.1
       '@lobstrco/signer-extension-api':
         specifier: 2.0.0
         version: 2.0.0
@@ -123,6 +129,12 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@fontsource-variable/dm-sans@6.0.0':
+    resolution: {integrity: sha512-4sap7Cq1XKLu7z6Gf2C8+S6uuaUt8m9OJ2uC64agNtA6TVzDkqziPjj2I4A703RBj2Rj/7H7n45ToDKcV5EbFA==}
+
+  '@fontsource/anton@6.0.1':
+    resolution: {integrity: sha512-Q4ARCWar+8SAZU9pR9jDArUT/jvcDAvuZdZc9BcHxGLscmwXAFpMdpivMuQ9eA/sFTdXKPLs6mbZA3HGMhDrcA==}
 
   '@iden3/bigarray@0.0.2':
     resolution: {integrity: sha512-Xzdyxqm1bOFF6pdIsiHLLl3HkSLjbhqJHVyqaTxXt3RqXBEnmsUmEW47H7VOi/ak7TdkRpNkxjyK5Zbkm+y52g==}
@@ -860,6 +872,10 @@ snapshots:
   '@exodus/bytes@1.16.0(@noble/hashes@2.5.1)':
     optionalDependencies:
       '@noble/hashes': 2.5.1
+
+  '@fontsource-variable/dm-sans@6.0.0': {}
+
+  '@fontsource/anton@6.0.1': {}
 
   '@iden3/bigarray@0.0.2': {}
 

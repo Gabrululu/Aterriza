@@ -1,5 +1,6 @@
 // Browser wallets a shop or organizer may already use. Each adapter only needs
 // to give an address and sign a transaction.
+import { UserError, t } from "./i18n";
 import albedo from "@albedo-link/intent";
 import { xBullWalletConnect } from "@creit.tech/xbull-wallet-connect";
 import * as freighter from "@stellar/freighter-api";
@@ -15,7 +16,7 @@ export interface Wallet {
 
 const fail = (error: unknown): never => {
   const message = (error as { message?: string })?.message ?? String(error);
-  throw new Error(`La wallet no respondió: ${message}`);
+  throw new UserError(`${t("La billetera no respondió", "The wallet did not respond")}: ${message}`);
 };
 
 export const wallets: Wallet[] = [
@@ -24,7 +25,7 @@ export const wallets: Wallet[] = [
     name: "Freighter",
     async connect() {
       const res = await freighter.requestAccess();
-      if (res.error || !res.address) fail(res.error ?? "instálala y vuelve a intentar");
+      if (res.error || !res.address) fail(res.error ?? t("instálala y vuelve a intentar", "install it and try again"));
       return res.address;
     },
     async sign(xdr, address) {
@@ -40,7 +41,7 @@ export const wallets: Wallet[] = [
     id: "lobstr",
     name: "LOBSTR",
     async connect() {
-      if (!(await lobstr.isConnected())) fail("instala la extensión de LOBSTR");
+      if (!(await lobstr.isConnected())) fail(t("instala la extensión de LOBSTR", "install the LOBSTR extension"));
       return lobstr.getPublicKey();
     },
     sign: (xdr) => lobstr.signTransaction(xdr),
@@ -67,7 +68,7 @@ export const wallets: Wallet[] = [
   },
   {
     id: "albedo",
-    name: "Albedo (sin instalar nada)",
+    name: "Albedo",
     async connect() {
       return (await albedo.publicKey({})).pubkey;
     },
