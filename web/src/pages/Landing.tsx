@@ -201,8 +201,10 @@ export default function Landing() {
       <footer className="end">
         <div className="wordmark">aterriza</div>
         <p>{t("Construido en Testnet. Hecho en Perú.", "Built on Testnet. Made in Peru.")}</p>
-        <a href="#/terminos">{t("Términos", "Terms")}</a>
-        <a href="https://github.com/Gabrululu/Aterriza" target="_blank" rel="noreferrer">Open source</a>
+        <nav className="end-links">
+          <a href="#/terminos">{t("Términos y responsabilidades", "Terms and responsibilities")}</a>
+          <a href="https://github.com/Gabrululu/Aterriza" target="_blank" rel="noreferrer">Open source <span aria-hidden>↗</span></a>
+        </nav>
       </footer>
     </div>
   );
