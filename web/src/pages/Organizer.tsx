@@ -343,7 +343,8 @@ function Prizes({ balance, session, action, done }: Common & { balance: bigint }
         expires_at: BigInt(Math.floor(Date.now() / 1000) + d * 86_400),
       });
       const ids = result as number[];
-      const base = `${window.location.origin}${window.location.pathname}`;
+      // Its own path, so the link preview says it is a prize (see vite.config.ts).
+      const base = `${window.location.origin}/premio`;
       const all = [
         ...ids.map((id, i) => ({
           id,

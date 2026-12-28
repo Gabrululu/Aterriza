@@ -90,7 +90,7 @@ export default function Claim({ hash, onSession }: { hash: string; onSession(s: 
         throw new UserError(t("No se pudo reclamar el premio.", "The prize could not be claimed."));
       }
       // The secret in the link is spent; drop it from the address bar and history.
-      history.replaceState(null, "", `${window.location.pathname}#/claim/done`);
+      history.replaceState(null, "", "/#/claim/done");
       onSession(session);
       setReceipt(data.hash);
     });

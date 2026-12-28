@@ -282,7 +282,7 @@ function Settings({ shop, session, action, done, rate }: Common & { shop: Mercha
 
 /** The QR a customer scans at the counter: the web app with this shop chosen. */
 function Counter({ address, country }: { address: string; country: CountryCode }) {
-  const url = `${window.location.origin}${window.location.pathname}#/vender/${address}`;
+  const url = `${window.location.origin}/#/vender/${address}`;
   const [image, setImage] = useState("");
   useEffect(() => {
     QRCode.toDataURL(url, { width: 480, margin: 1 }).then(setImage);
