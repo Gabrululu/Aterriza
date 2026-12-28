@@ -1,5 +1,5 @@
-// Make a web account (passkey or wallet) the circle admin and credential issuer,
-// and optionally send it test USDC for prizes and sponsored stakes.
+// Optionally send a web account test USDC. Only deployments made before the
+// activation link also get their roles handed over here.
 //
 //   pnpm run handoff <address> [usdc]
 import { execFileSync } from "node:child_process";
@@ -26,6 +26,10 @@ if (amount) {
   }
   console.log(`sent ${amount} USDC to ${to}`);
 }
-invoke(d.market, "set_admin", "--admin", to);
-invoke(d.credential, "set_issuer", "--new_issuer", to);
-console.log(`${to} is now circle admin and credential issuer`);
+if (d.activation) {
+  console.log("Roles are not handed over here: open the activation link printed by `pnpm run deploy`.");
+} else {
+  invoke(d.market, "set_admin", "--admin", to);
+  invoke(d.credential, "set_issuer", "--new_issuer", to);
+  console.log(`${to} is now circle admin and credential issuer`);
+}

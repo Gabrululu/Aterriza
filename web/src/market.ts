@@ -1,10 +1,11 @@
 // Typed reads of the market and small formatting helpers.
 import { getBalance as tokenBalance } from "./chain";
 import { config } from "./config";
+import { CountryCode, isCountry } from "./country";
 import { t } from "./i18n";
 import { read } from "./session";
 
-export { parseUsdc, soles, toCents, usdc } from "./format";
+export { money, parsePrice, parseUsdc, toCents, until, usdc } from "./format";
 
 const { market, token } = config.deployment;
 
@@ -12,6 +13,8 @@ export interface Shop {
   address: string;
   name: string;
   area: string;
+  /** Stored on-chain as a prefix of the area: "MX|Coyoacán". */
+  country: CountryCode;
   rate: number;
   methods: number;
   box_key: Uint8Array;
@@ -42,14 +45,16 @@ export const statusText = (status: Status) =>
     Open: t("Esperando a la bodega", "Waiting for the shop"),
     Accepted: t("La bodega está pagando", "The shop is paying"),
     Paid: t("La bodega dice que pagó", "The shop says it paid"),
-    Disputed: t("El organizador está revisando", "The organizer is reviewing"),
+    Disputed: t("El reclamo está en revisión", "The complaint is under review"),
     Completed: t("Listo", "Done"),
     Refunded: t("Los dólares volvieron a su dueño", "The dollars went back to their owner"),
   })[status];
 
 export async function getShop(address: string): Promise<Shop> {
   const raw = await read<Omit<Shop, "address">>(market, "merchant", { merchant: address });
-  return { ...raw, address };
+  const [, code, place] = /^([A-Z]{2})\|(.*)$/s.exec(raw.area) ?? [];
+  // Shops registered before there were countries are Peruvian.
+  return isCountry(code) ? { ...raw, address, country: code, area: place } : { ...raw, address, country: "PE" };
 }
 
 export async function getShops(): Promise<Shop[]> {

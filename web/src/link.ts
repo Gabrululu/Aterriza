@@ -40,6 +40,24 @@ export function claimMessage(contractId: string, prizeId: number, destination: s
   return out;
 }
 
+const ORGANIZER = new TextEncoder().encode("aterriza:organizer:v1");
+
+/** `#/organizador/activar/<seed>`: the one-time link printed by the deployment. */
+export function parseActivation(hash: string): Uint8Array | null {
+  const m = /^#\/organizador\/activar\/([A-Za-z0-9_-]{43})$/.exec(hash);
+  return m ? fromBase64Url(m[1]) : null;
+}
+
+/** Must match `MarketContract::activation_message`. */
+export function signActivation(seed: Uint8Array, market: string, admin: string): Uint8Array {
+  const message = Buffer.concat([
+    Buffer.from(ORGANIZER),
+    Buffer.from(new Address(market).toScVal().toXDR()),
+    Buffer.from(new Address(admin).toScVal().toXDR()),
+  ]);
+  return Keypair.fromRawEd25519Seed(Buffer.from(seed)).sign(message);
+}
+
 export function signClaim(link: ClaimLink, destination: string): string {
   const kp = Keypair.fromRawEd25519Seed(Buffer.from(link.seed));
   const sig = kp.sign(Buffer.from(claimMessage(link.contractId, link.prizeId, destination)));

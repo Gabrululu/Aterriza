@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { friendly } from "./errors";
+import { Problem, friendly } from "./errors";
 import { t } from "./i18n";
 import { Session, createPasskey, signOut, usePasskey, useWallet } from "./session";
 import { wallets } from "./wallets";
@@ -7,7 +7,7 @@ import { short } from "./market";
 
 export interface Actions {
   busy: string | null;
-  error: { message: string; detail?: string } | null;
+  error: Problem | null;
   success: string | null;
   run(label: string, work: () => Promise<unknown>, success?: string): Promise<void>;
   clear(): void;
@@ -57,20 +57,46 @@ export function Feedback({ action }: { action: Actions }) {
       )}
       {error && (
         <div className="toast bad" role="alert">
-          <div>
-            {error.message}
-            {error.detail && (
-              <details>
-                <summary>{t("Ver detalle", "Show detail")}</summary>
-                <small>{error.detail}</small>
-              </details>
-            )}
-          </div>
+          <ProblemText problem={error} />
           <button className="close" onClick={clear} aria-label={t("Cerrar", "Close")}>×</button>
         </div>
       )}
       {success && <div className="toast good">✓ {success}</div>}
     </div>
+  );
+}
+
+/** What happened and what to do; the code is small, for whoever asks for help. */
+export function ProblemText({ problem }: { problem: Problem }) {
+  return (
+    <div className="problem">
+      <strong>{problem.message}</strong>
+      {problem.hint && <span>{problem.hint}</span>}
+      {problem.code && <span className="errcode">{t("Código", "Code")} {problem.code}</span>}
+    </div>
+  );
+}
+
+/** First load of a screen: waiting, or why it did not arrive. */
+export function Loading({ label, problem, retry }: { label: string; problem: Problem | null; retry(): void }) {
+  if (!problem) return <p className="loading">{label}</p>;
+  return (
+    <section className="card failed" role="alert">
+      <ProblemText problem={problem} />
+      <button className="primary" onClick={retry}>{t("Reintentar", "Try again")}</button>
+      <p className="hint">{t("También se reintenta solo cada 15 segundos.", "It also retries on its own every 15 seconds.")}</p>
+    </section>
+  );
+}
+
+/** A later refresh failed: what is on screen may be old. */
+export function Stale({ problem }: { problem: Problem | null }) {
+  if (!problem) return null;
+  return (
+    <p className="stale" role="status">
+      {t("No se pudo actualizar; lo que ves puede estar desactualizado.", "Could not refresh; what you see may be out of date.")}{" "}
+      {problem.message} ({problem.code})
+    </p>
   );
 }
 
@@ -90,19 +116,23 @@ export function Card({ title, step, tone, children }: {
 }
 
 export function Copy({ text, label, className }: { text: string; label: string; className?: string }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(false);
+  const show = (result: boolean | null) => {
+    setCopied(result);
+    window.setTimeout(() => setCopied(false), 2500);
+  };
   return (
     <button
       type="button"
       className={className ?? "ghost"}
       onClick={() =>
-        navigator.clipboard.writeText(text).then(() => {
-          setCopied(true);
-          window.setTimeout(() => setCopied(false), 2000);
-        })
+        // No clipboard on plain http or without permission.
+        Promise.resolve()
+          .then(() => navigator.clipboard.writeText(text))
+          .then(() => show(true), () => show(null))
       }
     >
-      {copied ? t("¡Copiado!", "Copied!") : label}
+      {copied === null ? t("No se pudo copiar: selecciona el texto", "Could not copy: select the text") : copied ? t("¡Copiado!", "Copied!") : label}
     </button>
   );
 }

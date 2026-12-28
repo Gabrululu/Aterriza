@@ -1,5 +1,6 @@
 // Two languages, side by side where each text is used: t("Hola", "Hello").
 import { useSyncExternalStore } from "react";
+import { COUNTRIES, CountryCode, getCountry } from "./country";
 
 export type Lang = "es" | "en";
 
@@ -21,12 +22,22 @@ function initial(): Lang {
 
 let lang = initial();
 
-export const t = (es: string, en: string) => (lang === "es" ? es : en);
+/** "Bodega" is the Peruvian word; elsewhere in Spanish it is a "tienda". */
+const local = (es: string) =>
+  getCountry() === "PE" ? es : es.replace(/bodega/g, "tienda").replace(/Bodega/g, "Tienda");
+
+export const t = (es: string, en: string) => (lang === "es" ? local(es) : en);
+
+/** Pick from a [Spanish, English] pair. */
+export const tt = ([es, en]: [string, string]) => (lang === "es" ? es : en);
+
+/** The currency word of a country: "soles", "pesos", "reais"… */
+export const moneyWord = (country: CountryCode = getCountry()) => tt(COUNTRIES[country].money);
 export const locale = () => (lang === "es" ? "es-PE" : "en-US");
 
 function describePage() {
   document.documentElement.lang = lang;
-  document.title = t("Aterriza · Tu premio en soles", "Aterriza · Your prize in soles");
+  document.title = t("Aterriza · Tu premio en tu moneda", "Aterriza · Your prize in your currency");
 }
 describePage();
 

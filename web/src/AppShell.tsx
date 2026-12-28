@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { LangSwitch, Logo } from "./Logo";
+import { Logo, PrefsMenu } from "./Logo";
 import { config } from "./config";
-import { t } from "./i18n";
+import { moneyWord, t } from "./i18n";
 import Claim from "./pages/Claim";
 import Home from "./pages/Home";
 import Organizer from "./pages/Organizer";
@@ -13,13 +13,13 @@ const pages = () => ({
   home: {
     name: t("Ganador", "Winner"),
     title: t("Cobra tu premio", "Cash your prize"),
-    lead: t("Entra para ver tus dólares y cambiarlos por soles en una bodega.", "Sign in to see your dollars and swap them for soles at a corner shop."),
+    lead: t(`Entra para ver tus dólares y cambiarlos por ${moneyWord()} en una bodega.`, `Sign in to see your dollars and swap them for ${moneyWord()} at a corner shop.`),
     Page: Home,
   },
   shop: {
     name: t("Bodega", "Shop"),
     title: t("Tu bodega", "Your shop"),
-    lead: t("Recibe pedidos, paga en soles y quédate con los dólares.", "Take orders, pay in soles and keep the dollars."),
+    lead: t(`Recibe pedidos, paga en ${moneyWord()} y quédate con los dólares.`, `Take orders, pay in ${moneyWord()} and keep the dollars.`),
     Page: Shop,
   },
   organizer: {
@@ -77,10 +77,13 @@ export default function AppShell({ hash }: { hash: string }) {
             <a href="#/organizador" className={page === "organizer" ? "on" : ""}>{t("Organizador", "Organizer")}</a>
           </nav>
         )}
-        <LangSwitch />
+        <PrefsMenu />
       </header>
       <main>{body}</main>
-      <footer className="note">{t("Versión de prueba: no es dinero real.", "Test version: this is not real money.")}</footer>
+      <footer className="note">
+        {t("Versión de prueba: no es dinero real.", "Test version: this is not real money.")}{" "}
+        <a href="#/terminos">{t("Términos y responsabilidades", "Terms and responsibilities")}</a>
+      </footer>
     </div>
   );
 }

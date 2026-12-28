@@ -13,8 +13,9 @@
 //! Refunded         Refunded               Disputed ──resolve──▶ Completed | Refunded
 //! ```
 //!
-//! The circle admin approves shops and settles disputes. It can only send an
-//! order's funds to that order's user or shop, never anywhere else.
+//! The circle admin approves shops. Disputes are settled by two of three
+//! arbiters once the admin names them, and by the admin until then. Either way an
+//! order's funds can only go to that order's user or shop, never anywhere else.
 
 mod tw;
 
@@ -25,8 +26,9 @@ use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
     panic_with_error, symbol_short, token, vec, Address, Bytes, BytesN, ContractExecutable, Env,
-    IntoVal, String, Vec,
+    IntoVal, Map, String, Vec,
 };
+use soroban_sdk::xdr::ToXdr;
 
 /// Trustless Work keeps 0.3% of every release and dispute resolution.
 const TW_FEE_BPS: i128 = 30;
@@ -36,6 +38,9 @@ const UNIT: i128 = 10_000_000;
 const DAY: u64 = 86_400;
 const MAX_DETAILS: u32 = 256;
 const MAX_MERCHANTS: u32 = 100;
+const ARBITERS: u32 = 3;
+/// Matching votes that settle a dispute.
+const QUORUM: u32 = 2;
 const TTL_MIN: u32 = 30 * 17_280;
 const TTL_MAX: u32 = 120 * 17_280;
 
@@ -46,6 +51,7 @@ pub const METHOD_CASH: u32 = 2;
 #[contractclient(name = "CredentialClient")]
 pub trait Credential {
     fn level(env: Env, account: Address) -> u32;
+    fn set_issuer(env: Env, new_issuer: Address);
 }
 
 #[contractclient(name = "ResolverClient")]
@@ -76,6 +82,12 @@ pub enum Error {
     NotEnoughStake = 17,
     NotAllowedToStake = 18,
     CircleFull = 19,
+    SetupUsed = 20,
+    ArbitersSet = 21,
+    InvalidArbiters = 22,
+    NotArbiter = 23,
+    PartyToOrder = 24,
+    ArbitersDecide = 25,
 }
 
 #[contracttype]
@@ -165,6 +177,9 @@ enum Key {
     Order(u32),
     Spent(Address, u64),
     Merchants,
+    SetupKey,
+    Arbiters,
+    Votes(u32),
 }
 
 #[contractevent]
@@ -179,8 +194,43 @@ pub struct MarketContract;
 
 #[contractimpl]
 impl MarketContract {
-    pub fn __constructor(env: Env, config: Config) {
+    /// `setup_key` is the public half of the key in the organizer's one-time
+    /// activation link.
+    pub fn __constructor(env: Env, config: Config, setup_key: BytesN<32>) {
         env.storage().instance().set(&Key::Config, &config);
+        env.storage().instance().set(&Key::SetupKey, &setup_key);
+    }
+
+    /// Make `admin` the circle admin and credential issuer, once, from the app.
+    /// `signature` is made with the link's key over `activation_message(admin)`,
+    /// so someone watching the network cannot put their own address instead.
+    /// The credential's issuer must be this market for the call to succeed.
+    pub fn activate(env: Env, admin: Address, signature: BytesN<64>) {
+        admin.require_auth();
+        let Some(key) = env.storage().instance().get::<_, BytesN<32>>(&Key::SetupKey) else {
+            panic_with_error!(&env, Error::SetupUsed);
+        };
+        let message = Self::activation_message(env.clone(), admin.clone());
+        env.crypto().ed25519_verify(&key, &message, &signature);
+        env.storage().instance().remove(&Key::SetupKey);
+
+        let mut c = config(&env);
+        c.admin = admin.clone();
+        env.storage().instance().set(&Key::Config, &c);
+        env.storage().instance().extend_ttl(TTL_MIN, TTL_MAX);
+        CredentialClient::new(&env, &c.credential).set_issuer(&admin);
+    }
+
+    /// Whether the activation link can still be used.
+    pub fn setup_open(env: Env) -> bool {
+        env.storage().instance().has(&Key::SetupKey)
+    }
+
+    pub fn activation_message(env: Env, admin: Address) -> Bytes {
+        let mut message = Bytes::from_slice(&env, b"aterriza:organizer:v1");
+        message.append(&env.current_contract_address().to_xdr(&env));
+        message.append(&admin.to_xdr(&env));
+        message
     }
 
     /// One-time link to the resolver, which is deployed with this market's address.
@@ -200,6 +250,26 @@ impl MarketContract {
         c.admin.require_auth();
         c.admin = admin;
         env.storage().instance().set(&Key::Config, &c);
+    }
+
+    /// Name the three accounts that settle disputes, once. After this the admin
+    /// can no longer decide a dispute alone or replace them.
+    pub fn set_arbiters(env: Env, arbiters: Vec<Address>) {
+        let c = config(&env);
+        c.admin.require_auth();
+        if env.storage().instance().has(&Key::Arbiters) {
+            panic_with_error!(&env, Error::ArbitersSet);
+        }
+        if arbiters.len() != ARBITERS {
+            panic_with_error!(&env, Error::InvalidArbiters);
+        }
+        for (i, a) in arbiters.iter().enumerate() {
+            if a == c.admin || arbiters.first_index_of(&a) != Some(i as u32) {
+                panic_with_error!(&env, Error::InvalidArbiters);
+            }
+        }
+        env.storage().instance().set(&Key::Arbiters, &arbiters);
+        env.storage().instance().extend_ttl(TTL_MIN, TTL_MAX);
     }
 
     /// Apply to the circle. The stake can be zero here and come later, from the
@@ -522,16 +592,56 @@ impl MarketContract {
         }
     }
 
-    /// Circle admin decision on a disputed order.
+    /// Circle admin decision on a disputed order, while there are no arbiters.
     pub fn resolve(env: Env, id: u32, pay_shop: bool) {
         config(&env).admin.require_auth();
+        if env.storage().instance().has(&Key::Arbiters) {
+            panic_with_error!(&env, Error::ArbitersDecide);
+        }
         let o = load_order(&env, id);
         require_status(&env, &o, Status::Disputed);
-        if pay_shop {
-            pay_merchant(&env, id, o);
-        } else {
-            refund_escrowed(&env, id, o);
+        settle(&env, id, o, pay_shop);
+    }
+
+    /// An arbiter's decision on a disputed order. It can be changed until a
+    /// second arbiter agrees, which settles the order.
+    pub fn vote(env: Env, id: u32, arbiter: Address, pay_shop: bool) {
+        arbiter.require_auth();
+        if !Self::arbiters(env.clone()).contains(&arbiter) {
+            panic_with_error!(&env, Error::NotArbiter);
         }
+        let o = load_order(&env, id);
+        require_status(&env, &o, Status::Disputed);
+        if arbiter == o.user || arbiter == o.merchant {
+            panic_with_error!(&env, Error::PartyToOrder);
+        }
+        let mut votes = Self::votes(env.clone(), id);
+        votes.set(arbiter, pay_shop);
+        let key = Key::Votes(id);
+        env.storage().persistent().set(&key, &votes);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, TTL_MIN, TTL_MAX);
+        let agree = votes.values().iter().filter(|v| *v == pay_shop).count() as u32;
+        if agree >= QUORUM {
+            settle(&env, id, o, pay_shop);
+        }
+    }
+
+    /// Empty until the admin names the arbiters.
+    pub fn arbiters(env: Env) -> Vec<Address> {
+        env.storage()
+            .instance()
+            .get(&Key::Arbiters)
+            .unwrap_or(Vec::new(&env))
+    }
+
+    /// Each arbiter's decision so far: `true` pays the shop.
+    pub fn votes(env: Env, id: u32) -> Map<Address, bool> {
+        env.storage()
+            .persistent()
+            .get(&Key::Votes(id))
+            .unwrap_or(Map::new(&env))
     }
 
     // ------------------------------------------------------------------ reads
@@ -634,6 +744,14 @@ fn resolve_escrow(env: &Env, c: &Config, escrow: &Address, to: &Address) {
     }
     let balance = token::Client::new(env, &c.token).balance(escrow);
     ResolverClient::new(env, &resolver(env)).resolve(escrow, to, &balance, &c.tw_fee);
+}
+
+fn settle(env: &Env, id: u32, o: Order, pay_shop: bool) {
+    if pay_shop {
+        pay_merchant(env, id, o);
+    } else {
+        refund_escrowed(env, id, o);
+    }
 }
 
 fn pay_merchant(env: &Env, id: u32, mut o: Order) {

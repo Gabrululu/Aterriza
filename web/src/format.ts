@@ -1,5 +1,6 @@
 // Amounts as people read them. Token units have 7 decimals.
-import { UserError, t } from "./i18n";
+import { COUNTRIES, CountryCode, getCountry } from "./country";
+import { UserError, locale, t } from "./i18n";
 
 const UNIT = 10_000_000n;
 
@@ -9,7 +10,22 @@ export const usdc = (amount: bigint) => {
   return `US$\u00a0${amount / UNIT}.${frac.padEnd(2, "0")}`;
 };
 
-export const soles = (cents: bigint | number) => `S/\u00a0${(Number(cents) / 100).toFixed(2)}`;
+/** Hundredths of the country's currency, as the contract stores prices. */
+export const money = (cents: bigint | number, country: CountryCode = getCountry()) => {
+  const { symbol, decimals } = COUNTRIES[country];
+  const amount = (Number(cents) / 100).toLocaleString(locale(), {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+  return `${symbol}\u00a0${amount}`;
+};
+
+/** A typed price to hundredths. Currencies without decimals ignore separators. */
+export function parsePrice(text: string, country: CountryCode): number {
+  const clean =
+    COUNTRIES[country].decimals === 0 ? text.replace(/[.,\s]/g, "") : text.trim().replace(",", ".");
+  return Math.round(Number(clean) * 100);
+}
 
 export function parseUsdc(text: string): bigint {
   const m = /^\s*(\d{1,9})(?:[.,](\d{1,7}))?\s*$/.exec(text);
@@ -17,5 +33,9 @@ export function parseUsdc(text: string): bigint {
   return BigInt(m[1]) * UNIT + BigInt((m[2] ?? "").padEnd(7, "0"));
 }
 
-/** Céntimos paid for `amount` at `rate` céntimos per dollar, rounded down like the contract. */
+/** Hundredths paid for `amount` at `rate` hundredths per dollar, rounded down like the contract. */
 export const toCents = (amount: bigint, rate: number) => (amount * BigInt(rate)) / UNIT;
+
+/** A contract deadline (seconds) as a local day and time. */
+export const until = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleString(locale(), { weekday: "short", hour: "numeric", minute: "2-digit" });

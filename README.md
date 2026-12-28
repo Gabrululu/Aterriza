@@ -1,10 +1,25 @@
 # Aterriza
 
-Event prizes that land in Peruvian soles. A winner who only has a phone claims the prize with a fingerprint, sells the USDC to a neighborhood shop (bodega) and gets paid by Yape or in cash. No seed phrase, no exchange account.
+Event prizes that land in local currency, starting with Peruvian soles. A winner who only has a phone claims the prize with a fingerprint, sells the USDC to a neighborhood shop (bodega) and gets paid by Yape, Plin, a local transfer or in cash. No seed phrase, no exchange account.
 
 Built for **Stellar Hacks: Full Orbit** (DoraHacks). Started from scratch on 2026-12-16; every line in this repo was written during the submission period. Runs on **Stellar testnet**.
 
 **Live demo (testnet):** https://aterriza.mintedinpe.workers.dev · [on-chain evidence](TESTNET.md)
+
+## Error codes
+
+Every failure in the app shows what happened, what to do and a short code. The technical detail is not shown to users: it is logged in the browser console as `[aterriza] <code>`.
+
+| Code | Where it failed |
+| --- | --- |
+| `B-nn` | Market contract (`nn` is its `Error` value) |
+| `C-nn` | Credential contract |
+| `P-nn` | Prize contract |
+| `S-429`, `S-FEE`, `S-403`, `S-502`, `S-504` | Relayer: rate limit, fee ceiling, call not sponsored, rejected, timed out |
+| `N-01` to `N-04` | Offline, service unreachable, timeout, exchange rate unavailable |
+| `H-01` to `H-04` | Passkey: not confirmed, wrong domain, not found, half created |
+| `W-01` to `W-04` | Wallet: cancelled, not responding, no USDC trustline, no XLM |
+| `X-00`, `X-01`, `X-UI` | Unknown, not enough balance, page failed to render |
 
 ## The problem
 
@@ -15,14 +30,20 @@ Community organizers pay small prizes in crypto. To spend one, the winner has to
 1. **Organizer** funds up to 20 prizes with one signature and sends each winner a link.
 2. **Winner** opens the link. A passkey creates a smart account and the prize lands in it. A relayer pays the fee.
 3. **Winner sells** USDC to a bodega, picked from the app or by scanning the QR on its counter. The winner chooses Yape, Plin, another phone wallet or bank app, or cash; the phone number and app are encrypted to that bodega. Peruvian wallets and bank apps pay each other by phone number, so the contract only needs to know "to a phone" or "cash".
-4. **Bodega accepts.** The USDC moves into a [Trustless Work](https://www.trustlesswork.com/) escrow. The bodega pays soles off-chain and the winner confirms, which releases the escrow.
+4. **Bodega accepts.** The USDC moves into a [Trustless Work](https://www.trustlesswork.com/) escrow. The bodega pays in local currency off-chain and the winner confirms, which releases the escrow.
 5. **Higher limits, only when needed.** The organizer registers people once. A winner proves "I am one of them" in zero knowledge, without saying which one, and the proof is verified on-chain.
 
-If something goes wrong: an unpaid order refunds the winner, with compensation taken from the bodega's stake; a "paid but nothing arrived" dispute goes to the organizer, who can only send the funds to the winner or to that bodega.
+If something goes wrong: an unpaid order refunds the winner, with compensation taken from the bodega's stake; a "paid but nothing arrived" dispute is settled by **2 of 3 arbiters** named by the organizer (by the organizer until they are named). Either way the funds can only go to the winner or to that bodega.
+
+## Latin American countries
+
+A selector switches currency, reference rate, payment apps and wording for Peru, Mexico, Colombia, Brazil, Argentina, Chile, Bolivia, Paraguay and Ecuador (`?country=MX` works in links). Each shop registers in one country and winners only see shops from theirs. The contracts did not change: a price is just a number per dollar, and the country travels as a prefix of the shop's area (`MX|Coyoacán`), so shops registered earlier read as Peru.
+
+**Peru is the pilot.** The other countries are the same flow configured, not validated with local shops or local regulation.
 
 ## Made for people who have never used crypto
 
-- A public landing page explains the flow and converts dollars to soles before anyone signs in.
+- A public landing page explains the flow and converts dollars to local currency before anyone signs in.
 - The app speaks plain Spanish and English (switch on every page, or `?lang=en`): fingerprint or face, "digital dollars", deposit, steps you can follow.
 - The **reference exchange rate** (mid-market, updated daily, from [ExchangeRate-API](https://www.exchangerate-api.com) with [currency-api](https://github.com/fawazahmed0/exchange-api) as fallback) is only a guide. Each bodega sets its own price, the app shows how far it is from the reference, and the contract enforces the minimum the winner saw.
 
@@ -70,23 +91,13 @@ cd web; pnpm run dev
 
 ### Become the organizer
 
-Test USDC comes from [faucet.circle.com](https://faucet.circle.com) (Stellar testnet). The CLI identity needs a trustline first:
+`pnpm run deploy` prints a one-time **activation link** (also saved in `.link-key-organizer.json`, ignored by git). Open it in the web app, sign in and tap "Manage this event": that account becomes market admin and credential issuer, with no terminal commands. The signature is bound to the account, so it cannot be redirected to another one. Set `$env:APP_URL = "http://localhost:5173"` before deploying to get a local link.
 
-```powershell
-stellar tx new change-trust --source-account organizer --network testnet `
-  --line USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5
-stellar keys address organizer     # paste this address in the faucet
-```
-
-Open `#/organizador` in the web app, sign in, copy the command it shows and run it in `zk/`:
-
-```powershell
-pnpm run handoff <your address> 15
-```
-
-This sends that account USDC and makes it circle admin and credential issuer. It works once per deployment.
+Test USDC for prizes comes from [faucet.circle.com](https://faucet.circle.com) (Stellar testnet); the organizer screen shows the address to paste.
 
 ### Walk through it
+
+**Arbiters (optional):** under "Complaint arbiters" on the organizer page, paste three accounts other than the organizer's. This is permanent. Each arbiter signs in, opens `#/organizador` and votes on open complaints.
 
 Use a separate browser profile for each role (organizer, winner, bodega), since each keeps its own session and keys.
 
@@ -111,12 +122,17 @@ This is a hackathon prototype; do not use it with real money.
 
 - The ZK trusted setup has a **single contributor**. Production needs a public ceremony.
 - The organizer is **trusted to register each person once** and there is no revocation (one credential contract per event).
-- The soles payment happens off-chain, so a dispute needs the organizer's judgment.
+- The local-currency payment happens off-chain, so a dispute needs human judgment. The organizer chooses the arbiters and nothing proves they are independent. They cannot be replaced, so if two lose access, open disputes stay held unless the bodega gives up.
+- "The payout account is in my name" is a declaration by the user; nobody verifies it.
 - The 0.3% Trustless Work fee receiver was taken from observed testnet releases; it is not confirmed by their documentation.
 - `smart-account-kit` has not had an independent audit.
 - A prize link is a bearer secret: whoever opens it first can claim it.
 - The winner's ZK secret and the bodega's decryption key live in that browser. A bodega can switch devices; open orders' phone numbers are then unreadable.
 - Lists and orders are read directly from the contract, so the app shows the newest 40 orders. An indexer comes next.
+
+## Roadmap
+
+What is left before mainnet, including how to reduce the operator's control: [ROADMAP.md](ROADMAP.md).
 
 ## Legal note
 

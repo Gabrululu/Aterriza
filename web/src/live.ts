@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
+import { Problem, friendly } from "./errors";
 
 /** Reload on demand and every few seconds, keeping the last good data. */
 export function useLive<T>(load: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [problem, setProblem] = useState<Problem | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const reload = useCallback(async () => {
     try {
       setData(await load());
-      setFailed(false);
-    } catch {
-      setFailed(true);
+      setProblem(null);
+    } catch (e) {
+      setProblem(friendly(e));
     }
   }, deps);
 
@@ -20,5 +21,5 @@ export function useLive<T>(load: () => Promise<T>, deps: unknown[]) {
     return () => clearInterval(timer);
   }, [reload]);
 
-  return { data, failed, reload };
+  return { data, problem, reload };
 }

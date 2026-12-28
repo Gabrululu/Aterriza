@@ -1,6 +1,7 @@
 // Browser wallets a shop or organizer may already use. Each adapter only needs
 // to give an address and sign a transaction.
-import { UserError, t } from "./i18n";
+import { coded } from "./errors";
+import { t } from "./i18n";
 import albedo from "@albedo-link/intent";
 import { xBullWalletConnect } from "@creit.tech/xbull-wallet-connect";
 import * as freighter from "@stellar/freighter-api";
@@ -16,7 +17,12 @@ export interface Wallet {
 
 const fail = (error: unknown): never => {
   const message = (error as { message?: string })?.message ?? String(error);
-  throw new UserError(`${t("La billetera no respondió", "The wallet did not respond")}: ${message}`);
+  throw coded(
+    "W-02",
+    ["La billetera no respondió.", "The wallet did not respond."],
+    ["Ábrela, ponla en testnet e inténtalo otra vez.", "Open it, set it to testnet and try again."],
+    message,
+  );
 };
 
 export const wallets: Wallet[] = [

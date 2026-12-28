@@ -13,7 +13,7 @@ import { HttpError } from "./validate.mjs";
 
 export const SPONSORED = {
   market: [
-    "join", "add_stake", "withdraw_stake", "set_box_key", "set_rate", "set_active", "resolve",
+    "activate", "join", "add_stake", "withdraw_stake", "set_box_key", "set_rate", "set_active", "resolve", "set_arbiters", "vote",
     "sell", "accept", "cancel", "reject", "mark_paid", "confirm", "give_up", "dispute", "expire",
   ],
   credential: ["verify", "publish"],

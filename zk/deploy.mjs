@@ -4,9 +4,10 @@
 //   stellar contract build     (from the repo root, first)
 //   pnpm run deploy            (from zk/)
 //
-// The CLI identity `organizer` deploys and starts as circle admin and credential
-// issuer. Hand both over to the account you use in the web app with
-// `pnpm run handoff <address>`.
+// The CLI identity `organizer` only installs. It prints a one-time activation
+// link: whoever opens it in the web app and confirms becomes the organizer (market
+// admin and credential issuer). Set APP_URL if the web app lives elsewhere.
+import { Keypair } from "@stellar/stellar-sdk";
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -27,7 +28,10 @@ const deploy = (name, ...args) =>
   stellar("contract", "deploy", "--wasm", path(`../target/wasm32v1-none/release/aterriza_${name}.wasm`), ...net,
     ...(args.length ? ["--", ...args] : []));
 
+const APP_URL = (process.env.APP_URL ?? "https://aterriza.mintedinpe.workers.dev").replace(/\/+$/, "");
 const organizer = stellar("keys", "address", "organizer");
+// Its secret half only exists in the activation link.
+const setup = Keypair.random();
 const prize = deploy("prize");
 const credential = deploy("credential", "--issuer", organizer);
 const market = deploy("market", "--config", JSON.stringify({
@@ -39,17 +43,26 @@ const market = deploy("market", "--config", JSON.stringify({
   // Small testnet amounts, so faucet USDC is enough for a demo.
   min_stake: usdc(5),
   penalty_bps: 100,
-  order_max_basic: usdc(1),
-  day_max_basic: usdc(2),
-  order_max_verified: usdc(20),
-  day_max_verified: usdc(50),
+  order_max_basic: usdc(50),
+  day_max_basic: usdc(100),
+  order_max_verified: usdc(250),
+  day_max_verified: usdc(500),
   accept_secs: 900,
   pay_secs: 1800,
   confirm_secs: 86400,
-}));
+}), "--setup_key", Buffer.from(setup.rawPublicKey()).toString("hex"));
 const resolver = deploy("resolver", "--market", market);
 stellar("contract", "invoke", "--id", market, ...net, "--", "set_resolver", "--resolver", resolver);
 
-const deployment = { prize, credential, market, resolver, token: USDC };
+// The market hands the issuer role to the organizer when the link is used.
+stellar("contract", "invoke", "--id", credential, ...net, "--", "set_issuer", "--new_issuer", market);
+
+const deployment = { prize, credential, market, resolver, token: USDC, activation: true };
 writeFileSync(path("../web/src/deployment.json"), JSON.stringify(deployment, null, 2) + "\n");
 console.log(deployment);
+
+const link = `${APP_URL}/#/organizador/activar/${Buffer.from(setup.rawSecretKey()).toString("base64url")}`;
+// Ignored by git (.link-key*.json): anyone with this link can take the role until it is used.
+writeFileSync(path("../.link-key-organizer.json"), JSON.stringify({ market, link }, null, 2) + "\n");
+console.log(`\nOrganizer activation link (works once, keep it private):\n${link}`);
+console.log("Also saved in .link-key-organizer.json. Commit and push web/src/deployment.json before opening it.");

@@ -1,24 +1,43 @@
-// How someone gets their soles. On-chain there are only two methods: to a phone
-// number, or cash. In Peru, Yape, Plin and bank apps pay each other by phone
-// number, so which app the person uses travels inside the encrypted details.
-import { t } from "./i18n";
+// How someone gets paid. On-chain there are only two methods: to an account
+// (bit 1) or in cash (bit 2). Which app, and its number or key, travel inside
+// the details encrypted to the shop.
+import { COUNTRIES, CountryCode } from "./country";
+import { t, tt } from "./i18n";
 
-/** Contract bit 1 (`METHOD_YAPE`): any payment to a mobile number. */
-export const PHONE = 1;
+/** Contract bit 1 (`METHOD_YAPE`): any transfer to a phone, account or key. */
+export const DIGITAL = 1;
 export const CASH = 2;
 
-export type App = "yape" | "plin" | "other";
+export function methodName(country: CountryCode, id: string) {
+  if (id === "other") return t("Otra app", "Other app");
+  if (id === "bank") return t("Transferencia", "Bank transfer");
+  return COUNTRIES[country].methods.find((m) => m.id === id)?.name ?? t("Transferencia", "Transfer");
+}
 
-export const APPS: App[] = ["yape", "plin", "other"];
+/** "Yape, Plin": the apps to mention for a country. */
+export const methodList = (country: CountryCode) =>
+  COUNTRIES[country].methods
+    .filter((m) => m.id !== "other" && m.id !== "bank")
+    .map((m) => m.name)
+    .slice(0, 2)
+    .join(", ");
 
-export const appName = (app: App) =>
-  app === "yape" ? "Yape" : app === "plin" ? "Plin" : t("Otra app", "Other app");
+export function methodHint(country: CountryCode, id: string) {
+  const m = COUNTRIES[country].methods.find((x) => x.id === id);
+  if (!m) return "";
+  return m.input === "phone" ? t(`${m.digits} dígitos`, `${m.digits} digits`) : tt(m.hint!);
+}
 
-export const packPhone = (app: App, phone: string) => `${app}|${phone}`;
+export function validAccount(country: CountryCode, id: string, value: string) {
+  const m = COUNTRIES[country].methods.find((x) => x.id === id);
+  if (!m) return false;
+  return m.input === "phone" ? value.length === m.digits && /^\d+$/.test(value) : value.trim().length >= 4;
+}
+
+export const packAccount = (id: string, value: string) => `${id}|${value.replace(/\|/g, " ").trim()}`;
 
 /** Older orders carry only the number, and were always Yape. */
-export function unpackPhone(details: string): { app: App; phone: string } {
-  const [first, second] = details.split("|");
-  if (second === undefined) return { app: "yape", phone: first };
-  return { app: APPS.includes(first as App) ? (first as App) : "other", phone: second };
+export function unpackAccount(details: string): { id: string; value: string } {
+  const at = details.indexOf("|");
+  return at < 0 ? { id: "yape", value: details } : { id: details.slice(0, at), value: details.slice(at + 1) };
 }

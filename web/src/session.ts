@@ -4,7 +4,7 @@ import { UserError, t } from "./i18n";
 import { IndexedDBStorage, SmartAccountKit } from "smart-account-kit";
 import { Asset, BASE_FEE, Operation, TransactionBuilder, contract, rpc } from "@stellar/stellar-sdk";
 import { config } from "./config";
-import { describeContractError } from "./errors";
+import { coded, describeContractError } from "./errors";
 import { wallets } from "./wallets";
 
 export const kit = new SmartAccountKit({
@@ -49,7 +49,7 @@ export async function createPasskey(userName: string): Promise<Session> {
 export async function usePasskey(): Promise<Session> {
   try {
     const found = await kit.connectWallet({ fresh: true });
-    if (!found) throw new UserError(t("No encontramos tu cuenta en este dispositivo.", "We could not find your account on this device."));
+    if (!found) throw coded("H-03", ["No encontramos tu cuenta en este dispositivo.", "We could not find your account on this device."], ["Si es tu primera vez, toca «Crear mi cuenta».", "If this is your first time, tap \"Create my account\"."]);
     return remember({ address: found.contractId, kind: "passkey" });
   } catch (e) {
     // The passkey exists but its account was never deployed (the relayer was off
@@ -62,7 +62,7 @@ export async function usePasskey(): Promise<Session> {
 
 async function deployPending(credentialId: string): Promise<Session> {
   if (!(await kit.credentials.getAll()).some((c) => c.credentialId === credentialId)) {
-    throw new UserError(t("Tu cuenta quedó a medio crear. Toca «Crear mi cuenta».", "Your account was left half created. Tap \"Create my account\"."));
+    throw coded("H-04", ["Tu cuenta quedó a medio crear.", "Your account was left half created."], ["Toca «Crear mi cuenta».", "Tap \"Create my account\"."]);
   }
   const { contractId, submitResult } = await kit.credentials.deploy(credentialId, { autoSubmit: true });
   if (!submitResult?.success) {

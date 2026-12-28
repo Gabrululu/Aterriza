@@ -4,8 +4,10 @@
 extern crate std;
 
 use super::*;
+use ed25519_dalek::{Signer, SigningKey};
 use aterriza_resolver::ResolverContract;
 use soroban_sdk::{
+    symbol_short,
     testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
 };
@@ -21,6 +23,46 @@ impl MockCredential {
     pub fn level(env: Env, account: Address) -> u32 {
         env.storage().instance().get(&account).unwrap_or(0)
     }
+    pub fn set_issuer(env: Env, new_issuer: Address) {
+        env.storage().instance().set(&symbol_short!("issuer"), &new_issuer);
+    }
+    pub fn issuer(env: Env) -> Option<Address> {
+        env.storage().instance().get(&symbol_short!("issuer"))
+    }
+}
+
+fn setup_pair() -> SigningKey {
+    SigningKey::from_bytes(&[9; 32])
+}
+
+fn sign(fx: &Fx, admin: &Address) -> BytesN<64> {
+    let message = fx.market.activation_message(admin);
+    let mut raw = std::vec![0u8; message.len() as usize];
+    message.copy_into_slice(&mut raw);
+    BytesN::from_array(&fx.env, &setup_pair().sign(&raw).to_bytes())
+}
+
+#[test]
+fn the_activation_link_hands_over_the_event_once() {
+    let fx = setup();
+    let organizer = Address::generate(&fx.env);
+    assert!(fx.market.setup_open());
+    fx.market.activate(&organizer, &sign(&fx, &organizer));
+    assert_eq!(fx.market.config().admin, organizer);
+    assert_eq!(fx.credential.issuer(), Some(organizer.clone()));
+    assert!(!fx.market.setup_open());
+    let other = Address::generate(&fx.env);
+    assert!(fx.market.try_activate(&other, &sign(&fx, &other)).is_err());
+}
+
+#[test]
+fn a_signature_cannot_be_moved_to_another_account() {
+    let fx = setup();
+    let organizer = Address::generate(&fx.env);
+    let thief = Address::generate(&fx.env);
+    assert!(fx.market.try_activate(&thief, &sign(&fx, &organizer)).is_err());
+    assert!(fx.market.setup_open());
+    assert_eq!(fx.market.config().admin, fx.admin);
 }
 
 const STAKE: i128 = 100 * UNIT;
@@ -74,7 +116,8 @@ fn setup() -> Fx {
         pay_secs: 900,
         confirm_secs: 3600,
     };
-    let market_id = env.register(MarketContract, (config,));
+    let setup_key = BytesN::from_array(&env, &setup_pair().verifying_key().to_bytes());
+    let market_id = env.register(MarketContract, (config, setup_key));
     let market = MarketContractClient::new(&env, &market_id);
     let resolver = env.register(ResolverContract, (market_id.clone(),));
     market.set_resolver(&resolver);
@@ -382,3 +425,82 @@ fn the_admin_can_sponsor_a_shop_that_has_no_usdc() {
     assert_eq!(f.bal(&f.admin), STAKE - FEE - PENALTY);
     assert_eq!(f.bal(&shop), UNIT);
 }
+
+impl Fx {
+    fn disputed(&self) -> u32 {
+        let id = self.sell(AMOUNT);
+        self.market.accept(&id);
+        self.market.mark_paid(&id);
+        self.market.dispute(&id);
+        id
+    }
+    fn name_arbiters(&self) -> [Address; 3] {
+        let a = [(); 3].map(|_| Address::generate(&self.env));
+        self.market
+            .set_arbiters(&soroban_sdk::Vec::from_array(&self.env, a.clone()));
+        a
+    }
+}
+
+#[test]
+fn two_matching_votes_settle_a_dispute() {
+    let f = setup();
+    let [a, b, _] = f.name_arbiters();
+    let id = f.disputed();
+    f.market.vote(&id, &a, &false);
+    assert_eq!(f.market.order(&id).status, Status::Disputed);
+    f.market.vote(&id, &b, &false);
+    f.assert_refunded(id);
+}
+
+#[test]
+fn a_split_vote_waits_for_the_third_arbiter() {
+    let f = setup();
+    let [a, b, c] = f.name_arbiters();
+    let id = f.disputed();
+    f.market.vote(&id, &a, &false);
+    f.market.vote(&id, &b, &true);
+    assert_eq!(f.market.order(&id).status, Status::Disputed);
+    f.market.vote(&id, &c, &true);
+    f.assert_completed(id);
+    assert!(f.market.try_vote(&id, &a, &true).is_err());
+}
+
+#[test]
+fn one_arbiter_cannot_vote_twice_into_a_majority() {
+    let f = setup();
+    let [a, _, _] = f.name_arbiters();
+    let id = f.disputed();
+    f.market.vote(&id, &a, &true);
+    f.market.vote(&id, &a, &true);
+    assert_eq!(f.market.order(&id).status, Status::Disputed);
+    assert_eq!(f.market.votes(&id).len(), 1);
+}
+
+#[test]
+fn once_named_only_the_arbiters_decide() {
+    let f = setup();
+    let id = f.disputed();
+    let [a, b, c] = f.name_arbiters();
+    assert!(f.market.try_resolve(&id, &true).is_err());
+    assert!(f.market.try_vote(&id, &f.admin, &true).is_err());
+    assert!(f.market.try_vote(&id, &f.user, &false).is_err());
+    let again = soroban_sdk::Vec::from_array(&f.env, [a, b, c]);
+    assert!(f.market.try_set_arbiters(&again).is_err());
+}
+
+#[test]
+fn arbiters_must_be_three_different_accounts_other_than_the_admin() {
+    let f = setup();
+    let x = Address::generate(&f.env);
+    let y = Address::generate(&f.env);
+    for bad in [
+        soroban_sdk::vec![&f.env, x.clone(), y.clone()],
+        soroban_sdk::vec![&f.env, x.clone(), y.clone(), x.clone()],
+        soroban_sdk::vec![&f.env, x.clone(), y.clone(), f.admin.clone()],
+    ] {
+        assert!(f.market.try_set_arbiters(&bad).is_err());
+    }
+    assert!(f.market.arbiters().is_empty());
+}
+

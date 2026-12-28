@@ -78,15 +78,16 @@ const config = {
   credential,
   min_stake: String(STAKE),
   penalty_bps: 100,
-  order_max_basic: String(UNIT),
-  day_max_basic: String(2n * UNIT),
-  order_max_verified: String(20n * UNIT),
-  day_max_verified: String(50n * UNIT),
+  order_max_basic: String(50n * UNIT),
+  day_max_basic: String(100n * UNIT),
+  order_max_verified: String(250n * UNIT),
+  day_max_verified: String(500n * UNIT),
   accept_secs: 900,
   pay_secs: 1800,
   confirm_secs: 86400,
 };
-const market = deploy("market", "--config", JSON.stringify(config));
+// This script keeps the CLI identity as admin, so the activation key is never used.
+const market = deploy("market", "--config", JSON.stringify(config), "--setup_key", "00".repeat(32));
 const resolver = deploy("resolver", "--market", market);
 invoke(market, "organizer", "set_resolver", "--resolver", resolver);
 console.log({ credential, market, resolver });

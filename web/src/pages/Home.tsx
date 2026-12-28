@@ -1,26 +1,29 @@
 // The winner: see the balance, sell to a bodega, follow the sale, verify if needed.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { config } from "../config";
+import { ContractRefused } from "../chain";
 import { useLive } from "../live";
 import {
-  Order, Shop, getBalance, getOrders, getShops, parseUsdc, soles, statusText, toCents, usdc,
+  Order, Shop, getBalance, getOrders, getShops, money, parseUsdc, statusText, toCents, until, usdc,
 } from "../market";
-import { t } from "../i18n";
-import { APPS, App, CASH, PHONE, appName, packPhone } from "../payments";
+import { COUNTRIES, CountryCode, setCountry, useCountry } from "../country";
+import { moneyWord, t, tt } from "../i18n";
+import { CASH, DIGITAL, methodHint, methodName, packAccount, validAccount } from "../payments";
 import { isRegistered, prove, registrationCode, seal } from "../private";
 import { Rate, useRate } from "../rate";
 import { Session, enableUsdc, read, send } from "../session";
-import { Actions, Card, Copy, Feedback, Steps, useAction } from "../ui";
+import { Actions, Card, Copy, Feedback, Loading, Stale, Steps, useAction } from "../ui";
 
 const { market, credential } = config.deployment;
 
 export default function Home({ session, scanned }: { session: Session; scanned?: string }) {
   const me = session.address;
   const action = useAction();
-  const rate = useRate();
-  const { data, failed, reload } = useLive(async () => {
+  const country = useCountry();
+  const rate = useRate(country);
+  const { data, problem, reload } = useLive(async () => {
     const [balance, level, members, shops, orders, limits] = await Promise.all([
-      getBalance(me).catch(() => null),
+      getBalance(me).catch((e) => (e instanceof ContractRefused ? null : Promise.reject(e))),
       read<number>(credential, "level", { account: me }),
       read<Uint8Array[]>(credential, "members"),
       getShops(),
@@ -31,7 +34,13 @@ export default function Home({ session, scanned }: { session: Session; scanned?:
     return { balance, level, codes, shops, orders, limits };
   }, [me]);
 
-  if (!data) return <p className="loading">{failed ? t("Sin conexión. Reintentando…", "Offline. Retrying…") : t("Cargando tu cuenta…", "Loading your account…")}</p>;
+  // A scanned QR is at a shop's counter: show that shop's country.
+  const scannedCountry = data?.shops.find((s) => s.address === scanned)?.country;
+  useEffect(() => {
+    if (scannedCountry) setCountry(scannedCountry);
+  }, [scannedCountry]);
+
+  if (!data) return <Loading label={t("Cargando tu cuenta…", "Loading your account…")} problem={problem} retry={reload} />;
 
   const verified = data.level > 0;
   const max = verified ? data.limits.order_max_verified : data.limits.order_max_basic;
@@ -41,10 +50,11 @@ export default function Home({ session, scanned }: { session: Session; scanned?:
 
   return (
     <>
+      <Stale problem={problem} />
       <Card tone="pink">
         <p className="label">{t("Tienes", "You have")}</p>
         <p className="amount">{usdc(balance)}</p>
-        {rate && <p className="approx">≈ {soles(toCents(balance, rate.cents))} {t("hoy", "today")}</p>}
+        {rate && <p className="approx">≈ {money(toCents(balance, rate.cents))} {t("hoy", "today")}</p>}
         {data.balance === null && session.kind !== "passkey" && (
           <button className="ghost" onClick={() => action.run(t("Activando los dólares digitales…", "Enabling digital dollars…"), () => enableUsdc(session).then(reload), t("Listo", "Done"))}>
             {t("Activar dólares digitales en mi billetera", "Enable digital dollars in my wallet")}
@@ -61,16 +71,22 @@ export default function Home({ session, scanned }: { session: Session; scanned?:
       )}
 
       {balance > 0n ? (
-        <Sell session={session} shops={data.shops} scanned={scanned} max={max} balance={balance} rate={rate} action={action} done={reload} />
+        <Sell key={country} country={country} session={session} shops={data.shops} scanned={scanned} max={max} balance={balance} rate={rate} action={action} done={reload} />
       ) : (
         active.length === 0 && (
           <Card title={t("Todavía no tienes dólares", "No dollars yet")}>
-            <p>{t("Abre el link de tu premio y tócalo para reclamarlo. Luego vuelve aquí para cambiarlo por soles.", "Open your prize link and claim it. Then come back here to swap it for soles.")}</p>
+            <p>{t(`Abre el link de tu premio y tócalo para reclamarlo. Luego vuelve aquí para cambiarlo por ${moneyWord()}.`, `Open your prize link and claim it. Then come back here to swap it for ${moneyWord()}.`)}</p>
           </Card>
         )
       )}
 
-      {!verified && <Verify session={session} codes={data.codes} limits={data.limits} action={action} done={reload} />}
+      {verified ? (
+        <p className="verified">
+          <span aria-hidden="true">✓</span> {t("Inscripción confirmada: puedes vender hasta", "Registration confirmed: you can sell up to")} {usdc(data.limits.order_max_verified)} {t("por vez.", "at a time.")}
+        </p>
+      ) : (
+        <Verify session={session} codes={data.codes} limits={data.limits} action={action} done={reload} />
+      )}
 
       {past.length > 0 && (
         <details className="card">
@@ -113,7 +129,11 @@ function Verify({ session, codes, limits, action, done }: Common & { codes: stri
   if (listed) {
     return (
       <Card title={t("Puedes vender más", "You can sell more")} tone="blue">
-        <p>{text} {t("Nadie ve quién eres.", "Nobody sees who you are.")}</p>
+        <p>{text}</p>
+        <p className="hint">
+          {t(`Se comprueba que eres una de las ${codes.length} personas inscritas, sin revelar cuál.`, `It checks that you are one of the ${codes.length} registered people, without revealing which.`)}
+          {codes.length < 5 && ` ${t("Con tan pocas inscritas, es más fácil adivinarlo.", "With so few registered, it is easier to guess.")}`}
+        </p>
         <button className="primary" disabled={action.busy !== null} onClick={verify}>
           {t("Confirmar mi inscripción", "Confirm my registration")} <span aria-hidden>↘</span>
         </button>
@@ -131,7 +151,8 @@ function Verify({ session, codes, limits, action, done }: Common & { codes: stri
   );
 }
 
-function Sell({ session, shops, scanned, max, balance, rate, action, done }: Common & {
+function Sell({ country, session, shops, scanned, max, balance, rate, action, done }: Common & {
+  country: CountryCode;
   shops: Shop[];
   scanned?: string;
   max: bigint;
@@ -139,24 +160,30 @@ function Sell({ session, shops, scanned, max, balance, rate, action, done }: Com
   rate: Rate | null;
 }) {
   // Best price first; the scanned bodega is preselected.
-  const open = shops.filter((s) => s.active).sort((a, b) => b.rate - a.rate);
+  const open = shops.filter((s) => s.active && s.country === country).sort((a, b) => b.rate - a.rate);
   const most = balance < max ? balance : max;
   const [chosen, setChosen] = useState(scanned ?? "");
   const [text, setText] = useState("");
-  const [method, setMethod] = useState(PHONE);
-  const [app, setApp] = useState<App>("yape");
-  const [phone, setPhone] = useState("");
+  const [method, setMethod] = useState(DIGITAL);
+  const apps = COUNTRIES[country].methods;
+  const [app, setApp] = useState(apps[0].id);
+  const [account, setAccount] = useState("");
+  const [own, setOwn] = useState(false);
   const shop = open.find((s) => s.address === chosen) ?? open[0];
 
   if (!shop) {
     return (
-      <Card title={t("Cambiar por soles", "Swap for soles")}>
-        <p>{t("Todavía no hay bodegas disponibles. Vuelve en un momento.", "No shops are available yet. Come back in a moment.")}</p>
+      <Card title={t(`Cambiar por ${moneyWord()}`, `Swap for ${moneyWord()}`)}>
+        <p>
+          {t("Todavía no hay bodegas en", "There are no shops yet in")} {tt(COUNTRIES[country].name)}.{" "}
+          {t("Elige otro país arriba o invita a una a inscribirse.", "Pick another country above or invite one to sign up.")}
+        </p>
       </Card>
     );
   }
 
-  const way = shop.methods & method ? method : shop.methods & PHONE ? PHONE : CASH;
+  const way = shop.methods & method ? method : shop.methods & DIGITAL ? DIGITAL : CASH;
+  const phoneInput = apps.find((m) => m.id === app)!.input === "phone";
   let amount: bigint | null = null;
   try {
     amount = parseUsdc(text);
@@ -164,8 +191,25 @@ function Sell({ session, shops, scanned, max, balance, rate, action, done }: Com
     amount = null;
   }
   const over = amount !== null && amount > most;
-  const ready = amount !== null && amount > 0n && !over && (way === CASH || /^9\d{8}$/.test(phone));
+  const ready = amount !== null && amount > 0n && !over && (way === CASH || (validAccount(country, app, account) && own));
   const plain = (v: bigint) => usdc(v).slice(4);
+  const chosenApp = apps.find((m) => m.id === app)!;
+  // Why the button is off, in the order the form is filled in.
+  const missing = !text.trim()
+    ? t("Escribe cuántos dólares quieres cambiar.", "Type how many dollars you want to swap.")
+    : amount === null
+      ? t("Ese monto no se entiende. Usa números, por ejemplo 2.50.", "That amount is not clear. Use numbers, for example 2.50.")
+      : amount === 0n
+        ? t("El monto tiene que ser mayor que cero.", "The amount has to be above zero.")
+        : over
+          ? t(`Pasa el máximo de ${usdc(most)} por esta vez.`, `Above the ${usdc(most)} maximum for this sale.`)
+          : way === DIGITAL && !validAccount(country, app, account)
+            ? phoneInput
+              ? t(`Escribe tu celular de ${chosenApp.digits} dígitos (llevas ${account.length}).`, `Type your ${chosenApp.digits}-digit mobile number (${account.length} so far).`)
+              : t("Escribe los datos donde quieres recibir.", "Type where you want to receive it.")
+            : way === DIGITAL && !own
+              ? t("Marca la casilla: la cuenta tiene que ser tuya.", "Tick the box: the account has to be yours.")
+              : null;
 
   const sell = () =>
     action.run(
@@ -178,7 +222,7 @@ function Sell({ session, shops, scanned, max, balance, rate, action, done }: Com
           min_pen: toCents(amount!, shop.rate),
           method: way,
           // Only the chosen shop can read this.
-          details: seal(shop.box_key, way === PHONE ? packPhone(app, phone) : "cash"),
+          details: seal(shop.box_key, way === DIGITAL ? packAccount(app, account) : "cash"),
         });
         setText("");
         await done();
@@ -187,7 +231,7 @@ function Sell({ session, shops, scanned, max, balance, rate, action, done }: Com
     );
 
   return (
-    <Card title={t("Cambiar por soles", "Swap for soles")}>
+    <Card title={t(`Cambiar por ${moneyWord()}`, `Swap for ${moneyWord()}`)}>
       <label>
         {t("¿Cuántos dólares?", "How many dollars?")}
         <span className="money">
@@ -208,7 +252,7 @@ function Sell({ session, shops, scanned, max, balance, rate, action, done }: Com
               <small>{s.area} · {s.completed} {s.completed === 1 ? t("venta cumplida", "completed sale") : t("ventas cumplidas", "completed sales")}</small>
             </span>
             <span className="price">
-              <strong>{soles(s.rate)}</strong>
+              <strong>{money(s.rate, country)}</strong>
               <small>{t("por dólar", "per dollar")}</small>
             </span>
           </label>
@@ -216,19 +260,22 @@ function Sell({ session, shops, scanned, max, balance, rate, action, done }: Com
       </fieldset>
       {rate && (
         <p className="hint">
-          {t("Referencia del día", "Today's reference")}: {soles(rate.cents)} (<a href={rate.source.url} target="_blank" rel="noreferrer">{rate.source.name}</a>).
+          {t("Referencia del día", "Today's reference")}: {money(rate.cents)} (<a href={rate.source.url} target="_blank" rel="noreferrer">{rate.source.name}</a>).
         </p>
       )}
 
       <fieldset className="segmented">
         <legend>{t("¿Cómo quieres cobrar?", "How do you want to get paid?")}</legend>
-        {(shop.methods & PHONE) !== 0 &&
-          APPS.map((a) => (
-            <label key={a} className={way === PHONE && app === a ? "on" : ""}>
-              <input type="radio" name="way" checked={way === PHONE && app === a} onChange={() => { setMethod(PHONE); setApp(a); }} />
-              {appName(a)}
-            </label>
-          ))}
+        {(shop.methods & DIGITAL) !== 0 &&
+          apps.map((m) => {
+            const on = way === DIGITAL && app === m.id;
+            return (
+              <label key={m.id} className={on ? "on" : ""}>
+                <input type="radio" name="way" checked={on} onChange={() => { setMethod(DIGITAL); setApp(m.id); setAccount(""); }} />
+                {methodName(country, m.id)}
+              </label>
+            );
+          })}
         {(shop.methods & CASH) !== 0 && (
           <label className={way === CASH ? "on" : ""}>
             <input type="radio" name="way" checked={way === CASH} onChange={() => setMethod(CASH)} />
@@ -236,24 +283,35 @@ function Sell({ session, shops, scanned, max, balance, rate, action, done }: Com
           </label>
         )}
       </fieldset>
-      {way === PHONE && (
+      {way === DIGITAL && (
         <label>
-          {app === "other"
-            ? t("Tu número de celular", "Your mobile number")
-            : `${t("Tu número de", "Your")} ${appName(app)}${t("", " number")}`}
-          <input inputMode="numeric" maxLength={9} placeholder={t("9 dígitos", "9 digits")} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} />
-          {app === "other" && <span className="hint">{t("La app de tu banco u otra billetera que reciba pagos a tu celular.", "Your bank app or another wallet that receives payments to your number.")}</span>}
+          {phoneInput ? t("Tu número de celular", "Your mobile number") : t("Tus datos para recibir", "Where to receive it")} · {methodName(country, app)}
+          <input
+            inputMode={phoneInput ? "numeric" : "text"}
+            maxLength={phoneInput ? apps.find((m) => m.id === app)!.digits : 60}
+            placeholder={methodHint(country, app)}
+            value={account}
+            onChange={(e) => setAccount(phoneInput ? e.target.value.replace(/\D/g, "") : e.target.value)}
+          />
+        </label>
+      )}
+
+      {way === DIGITAL && (
+        <label className="check">
+          <input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} />
+          <span>{t("La cuenta donde voy a recibir está a mi nombre.", "The account I will be paid into is in my name.")}</span>
         </label>
       )}
 
       <div className="total">
         <span>{t("Vas a recibir", "You will get")}</span>
-        <strong>{amount !== null ? soles(toCents(amount, shop.rate)) : "S/ 0.00"}</strong>
+        <strong>{money(amount !== null ? toCents(amount, shop.rate) : 0n, country)}</strong>
       </div>
       <button className="primary" disabled={action.busy !== null || !ready} onClick={sell}>
-        {t("Pedir mis soles", "Request my soles")} <span aria-hidden>↘</span>
+        {t(`Pedir mis ${moneyWord()}`, `Request my ${moneyWord()}`)} <span aria-hidden>↘</span>
       </button>
-      <p className="hint">{t("Tus dólares quedan retenidos hasta que confirmes que recibiste los soles. Tu número solo lo ve la bodega.", "Your dollars stay on hold until you confirm you got the soles. Only the shop sees your number.")}</p>
+      {!ready && missing && <p className="why" role="status">{missing}</p>}
+      <p className="hint">{t(`Tus dólares quedan retenidos hasta que confirmes que recibiste los ${moneyWord()}. Tus datos de cobro solo los ve la bodega.`, `Your dollars stay on hold until you confirm you got the ${moneyWord()}. Only the shop sees your payment details.`)}</p>
     </Card>
   );
 }
@@ -268,24 +326,30 @@ function MyOrder({ order, session, shops, action, done }: Common & { order: Orde
     }, ok);
   const off = action.busy !== null;
   const late = Date.now() / 1000 > order.deadline;
-  const name = shops.find((s) => s.address === order.merchant)?.name ?? t("Bodega", "Shop");
+  const seller = shops.find((s) => s.address === order.merchant);
+  const name = seller?.name ?? t("Bodega", "Shop");
+  const cc = seller?.country ?? "PE";
   const finished = order.status === "Completed" || order.status === "Refunded";
 
   return (
     <article>
       <p className="line">
-        <strong>{soles(order.pen)}</strong>
+        <strong>{money(order.pen, cc)}</strong>
         <span>{usdc(order.amount)} · {name}</span>
       </p>
       {!finished && <Steps labels={[t("Pedido", "Ordered"), t("Aceptado", "Accepted"), t("Pagado", "Paid")]} at={STAGE[order.status] + 1} />}
-      <p className="hint">{statusText(order.status)}</p>
+      <p className="hint">
+        {statusText(order.status)}
+        {!late && order.status === "Open" && ` · ${t("la bodega tiene hasta", "the shop has until")} ${until(order.deadline)}`}
+        {!late && order.status === "Accepted" && ` · ${t("debe pagarte antes de", "it must pay you before")} ${until(order.deadline)}`}
+      </p>
       {(order.status === "Paid" || order.status === "Accepted" || order.status === "Disputed") && (
         <button className={order.status === "Paid" ? "primary" : "ghost"} disabled={off} onClick={() => call("confirm", t("Entregando los dólares a la bodega…", "Releasing the dollars to the shop…"), t("Venta terminada", "Sale complete"))}>
-          {t("Ya recibí mis soles", "I got my soles")}
+          {t(`Ya recibí mis ${moneyWord(cc)}`, `I got my ${moneyWord(cc)}`)}
         </button>
       )}
       {order.status === "Paid" && (
-        <button className="ghost" disabled={off} onClick={() => call("dispute", t("Avisando al organizador…", "Telling the organizer…"), t("El organizador revisará tu caso", "The organizer will review your case"))}>
+        <button className="ghost" disabled={off} onClick={() => call("dispute", t("Enviando tu reclamo…", "Sending your complaint…"), t("Tu caso quedó en revisión", "Your case is under review"))}>
           {t("No me llegó", "Nothing arrived")}
         </button>
       )}

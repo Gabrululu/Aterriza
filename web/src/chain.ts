@@ -3,6 +3,9 @@ import {
 } from "@stellar/stellar-sdk";
 import { config } from "./config";
 
+/** The network answered, and the contract said no. */
+export class ContractRefused extends Error {}
+
 const server = new rpc.Server(config.rpcUrl);
 // Read-only simulations do not need a real account.
 const READER = new Account("GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF", "0");
@@ -17,7 +20,7 @@ export async function readContract(contractId: string, method: string, ...args: 
     .build();
   const sim = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(sim) || !sim.result) {
-    throw new Error("No se pudo leer el contrato");
+    throw new ContractRefused(rpc.Api.isSimulationError(sim) ? sim.error : "no result");
   }
   return scValToNative(sim.result.retval);
 }
