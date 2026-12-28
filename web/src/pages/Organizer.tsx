@@ -73,7 +73,7 @@ export default function Organizer({ session }: { session: Session }) {
         )}
       </Card>
 
-      {(!admin || !issuer) && <Activate seed={seed} open={data.setupOpen} {...common} />}
+      {seed && data.setupOpen && <Activate seed={seed} {...common} />}
       {(data.balance ?? 0n) === 0n && (
         <Card title={t("Carga dólares de prueba", "Add test dollars")}>
           {session.kind === "passkey" ? (
@@ -91,6 +91,10 @@ export default function Organizer({ session }: { session: Session }) {
       )}
 
       <Prizes balance={data.balance ?? 0n} {...common} />
+
+      {!(admin && issuer) && !(seed && data.setupOpen) && (
+        <Roles admin={data.settings.admin} unclaimed={data.setupOpen} />
+      )}
 
       {admin && (
         <Card title={t("Bodegas", "Shops")} step={pending ? `${pending} ${t("por aprobar", "to approve")}` : undefined}>
@@ -152,41 +156,44 @@ export default function Organizer({ session }: { session: Session }) {
       )}
 
       {issuer && <Members key={data.members.join()} current={data.members} {...common} />}
-      {data.arbiters && <Arbiters current={data.arbiters} admin={admin} {...common} />}
+      {data.arbiters && (admin || data.arbiters.length > 0) && <Arbiters current={data.arbiters} admin={admin} {...common} />}
       <Feedback action={action} />
     </>
   );
 }
 
 /** Take the organizer role with the one-time link, without any terminal. */
-function Activate({ seed, open, session, action, done }: Common & { seed: Uint8Array | null; open: boolean }) {
+function Activate({ seed, session, action, done }: Common & { seed: Uint8Array }) {
   const activate = () =>
     action.run(t("Activando tu cuenta…", "Activating your account…"), async () => {
       await send(session, market, "activate", {
         admin: session.address,
-        signature: signActivation(seed!, market, session.address),
+        signature: signActivation(seed, market, session.address),
       });
       history.replaceState(null, "", `${window.location.pathname}#/organizador`);
       await done();
     }, t("Listo: ya administras el evento", "Done: you now manage the event"));
 
-  if (seed && open) {
-    return (
-      <Card title={t("Activa tu evento", "Activate your event")} tone="pink">
-        <p>{t("Con esta cuenta podrás aprobar bodegas, inscribir personas y resolver reclamos. El link sirve una sola vez.", "With this account you will approve shops, register people and settle complaints. The link works only once.")}</p>
-        <button className="primary" disabled={action.busy !== null} onClick={activate}>
-          {t("Administrar este evento", "Manage this event")} <span aria-hidden>↘</span>
-        </button>
-      </Card>
-    );
-  }
   return (
-    <Card title={t("Esta cuenta aún no administra el evento", "This account does not manage the event yet")}>
-      <p>{t("Puedes crear premios. Para aprobar bodegas e inscribir personas:", "You can create prizes. To approve shops and register people:")}</p>
+    <Card title={t("Activa tu evento", "Activate your event")} tone="pink">
+      <p>{t("Con esta cuenta podrás aprobar bodegas, inscribir personas y resolver reclamos. El link sirve una sola vez.", "With this account you will approve shops, register people and settle complaints. The link works only once.")}</p>
+      <button className="primary" disabled={action.busy !== null} onClick={activate}>
+        {t("Administrar este evento", "Manage this event")} <span aria-hidden>↘</span>
+      </button>
+    </Card>
+  );
+}
+
+/** For everyone else: what they can do here, and what only the event admin does. */
+function Roles({ admin, unclaimed }: { admin: string; unclaimed: boolean }) {
+  return (
+    <Card title={t("Tú puedes repartir premios", "You can hand out prizes")}>
+      <p>{t("No necesitas permiso: crea los premios y envía cada link a su ganador.", "You need no permission: create the prizes and send each link to its winner.")}</p>
       <p className="hint">
-        {open
-          ? t("abre aquí el link de activación que recibió quien instaló Aterriza.", "open here the activation link received by whoever installed Aterriza.")
-          : t("entra con la cuenta que activó el evento.", "sign in with the account that activated the event.")}
+        {t("Aprobar bodegas e inscribir personas lo hace una sola cuenta, la que administra este evento.", "Approving shops and registering people is done by one account only: the event admin.")}{" "}
+        {unclaimed
+          ? t("Todavía no se ha activado: la activa quien instaló Aterriza, con su link privado.", "It is not activated yet: whoever installed Aterriza activates it with their private link.")
+          : `${t("Es la cuenta", "It is account")} ${short(admin)}.`}
       </p>
     </Card>
   );
