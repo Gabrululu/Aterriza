@@ -20,7 +20,10 @@
 //   DEPLOYER_ADDRESS   the kit's shared sign-only deployer (default SDF testnet)
 //   PORT               default 8787
 //   ALLOWED_ORGANIZERS mainnet: comma-separated addresses whose prizes we pay claims
-//                      for. Empty means any organizer.
+//                      for. Empty (and no SUPER_ADMIN) means any organizer.
+//   SUPER_ADMIN        mainnet: G... address that approves organizers from the web.
+//                      With it, only approved organizers (and ALLOWED_ORGANIZERS) are paid.
+//   ORGANIZERS_FILE    the approved list (default: organizers.json next to GAS_BOOK_FILE)
 //   MAX_PAID_PER_HOUR  transactions paid per hour, all callers together (default 120)
 //   BASE_GAS_KEY       mainnet only, optional: 0x key of a small Base wallet that sends
 //                      winners their gas (default: relayer/.gas-key, see new-gas-wallet.mjs)
@@ -28,6 +31,8 @@
 
 import { createServer } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   Address, Contract, Keypair, Networks, Operation, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr,
 } from "@stellar/stellar-sdk";
@@ -35,6 +40,7 @@ import { HttpError, Queue, RateLimiter, checkPrize, clientIp, parseClaimBody } f
 import { validateDeploy } from "./deploy.mjs";
 import { allowlist, isDeploy, validateInvoke } from "./invoke.mjs";
 import { MIN_PRIZE, gasBook, gasSender } from "./gas.mjs";
+import { isAddress, organizerStore, sessions, verifyProof } from "./admin.mjs";
 
 function need(name) {
   const v = process.env[name];
@@ -63,6 +69,22 @@ for (const name of mainnet ? ["prize", "token"] : ["prize", "market", "credentia
 const contractId = deployment.prize;
 const allowed = allowlist(deployment, { mainnet });
 const organizers = (process.env.ALLOWED_ORGANIZERS ?? "").split(",").map((a) => a.trim()).filter(Boolean);
+const superAdmin = (process.env.SUPER_ADMIN ?? "").trim();
+if (superAdmin && !isAddress(superAdmin)) {
+  console.error("SUPER_ADMIN must be a G... address");
+  process.exit(1);
+}
+const store = superAdmin
+  ? organizerStore(
+      process.env.ORGANIZERS_FILE ??
+        (process.env.GAS_BOOK_FILE
+          ? join(dirname(process.env.GAS_BOOK_FILE), "organizers.json")
+          : fileURLToPath(new URL("./.organizers.json", import.meta.url))),
+    )
+  : null;
+const restricted = Boolean(superAdmin) || organizers.length > 0;
+/** Whose prizes we pay for right now. Empty means anyone. */
+const allowedOrganizers = () => (superAdmin ? [superAdmin, ...organizers, ...store.approved()] : organizers);
 const relayer = Keypair.fromSecret(secret);
 const RPC_URL = process.env.RPC_URL ?? "https://soroban-testnet.stellar.org";
 const PASSPHRASE = process.env.NETWORK_PASSPHRASE ?? Networks.TESTNET;
@@ -88,6 +110,11 @@ const invokeLimiter = new RateLimiter(30, 60_000);
 // A ceiling no spread of addresses can get around.
 const paidLimiter = new RateLimiter(Number(process.env.MAX_PAID_PER_HOUR ?? 120), 3_600_000);
 const queue = new Queue();
+const adminLimiter = new RateLimiter(60, 60_000);
+const proofLimiter = new RateLimiter(5, 60_000);
+const usedProofs = new Map();
+const adminSessions = sessions();
+const HOST = new URL(ORIGIN).host;
 
 const gasFile = new URL("./.gas-key", import.meta.url);
 const gasKey = process.env.BASE_GAS_KEY ?? (existsSync(gasFile) ? readFileSync(gasFile, "utf8").trim() : "");
@@ -99,6 +126,8 @@ setInterval(() => {
   limiter.sweep();
   deployLimiter.sweep();
   invokeLimiter.sweep();
+  adminLimiter.sweep();
+  proofLimiter.sweep();
 }, 60_000).unref();
 
 async function simulateAndSend(tx) {
@@ -156,7 +185,7 @@ async function prizeToPay(id) {
   const sim = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(sim) || !sim.result) throw new HttpError(400, "rejected: no such prize");
   const prize = scValToNative(sim.result.retval);
-  checkPrize(prize, { token: deployment.token, minAmount: MIN_PRIZE, organizers });
+  checkPrize(prize, { token: deployment.token, minAmount: MIN_PRIZE, organizers: allowedOrganizers() });
   return BigInt(prize.amount);
 }
 
@@ -179,6 +208,41 @@ async function readBody(req, limit = 2048) {
   }
 }
 
+const needAdmin = () => {
+  if (!store) throw new HttpError(503, "this relayer has no super admin");
+};
+const prove = (xdr, action) => verifyProof(xdr, { passphrase: PASSPHRASE, host: HOST, action, used: usedProofs });
+
+function organizerStatus(address) {
+  if (!isAddress(address)) throw new HttpError(400, "not a Stellar address");
+  return {
+    open: !mainnet || !restricted,
+    allowed: !mainnet || !restricted || allowedOrganizers().includes(address),
+    pending: store?.status(address) === "pending",
+    admin: address === superAdmin,
+    canRequest: Boolean(store),
+  };
+}
+
+const adminActions = {
+  list: () => {},
+  approve: (a) => store.approve(a),
+  reject: (a) => store.reject(a),
+  remove: (a) => store.remove(a),
+};
+
+function adminAct({ token, action, address }) {
+  needAdmin();
+  adminSessions.check(token);
+  if (!Object.hasOwn(adminActions, action)) throw new HttpError(400, "unknown action");
+  if (action !== "list") {
+    if (!isAddress(address)) throw new HttpError(400, "not a Stellar address");
+    adminActions[action](address);
+    console.log(`  admin ${action} ${address}`);
+  }
+  return { ...store.list(), fixed: organizers };
+}
+
 function send(res, status, body) {
   res.writeHead(status, {
     "content-type": "application/json",
@@ -196,6 +260,28 @@ const http = createServer(async (req, res) => {
     console.log(`${new Date().toLocaleTimeString()} ${req.method} ${req.url}`);
     if (req.method === "GET" && req.url === "/health") {
       return send(res, 200, { ok: true, deployment });
+    }
+    if (req.method === "GET" && req.url.startsWith("/organizer?")) {
+      if (!adminLimiter.allow(clientIp(req))) throw new HttpError(429, "too many requests");
+      return send(res, 200, organizerStatus(new URL(req.url, "http://x").searchParams.get("address")));
+    }
+    if (req.method === "POST" && req.url === "/organizer/request") {
+      if (!proofLimiter.allow(clientIp(req))) throw new HttpError(429, "too many requests");
+      needAdmin();
+      const { address, note } = prove((await readBody(req, 4096)).xdr, "access");
+      store.request(address, note);
+      return send(res, 200, organizerStatus(address));
+    }
+    if (req.method === "POST" && req.url === "/admin/session") {
+      if (!proofLimiter.allow(clientIp(req))) throw new HttpError(429, "too many requests");
+      needAdmin();
+      const { address } = prove((await readBody(req, 4096)).xdr, "admin");
+      if (address !== superAdmin) throw new HttpError(403, "not the admin");
+      return send(res, 200, adminSessions.start(address));
+    }
+    if (req.method === "POST" && req.url === "/admin") {
+      if (!adminLimiter.allow(clientIp(req))) throw new HttpError(429, "too many requests");
+      return send(res, 200, adminAct(await readBody(req)));
     }
     if (req.method === "POST" && req.url === "/claim") {
       if (!limiter.allow(clientIp(req))) throw new HttpError(429, "too many requests");
@@ -239,5 +325,6 @@ const http = createServer(async (req, res) => {
 
 http.listen(PORT, () => {
   console.log(`Aterriza relayer on :${PORT}, fee payer ${relayer.publicKey()}, prize ${deployment.prize}`);
+  if (superAdmin) console.log(`Organizers approved by ${superAdmin}: ${store.approved().length}`);
   if (fundGas) console.log(`Gas for winners from ${fundGas.address} on Base`);
 });

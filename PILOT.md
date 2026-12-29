@@ -28,7 +28,9 @@ Start command: `node relayer/server.mjs`
 | `NETWORK_PASSPHRASE` | `Public Global Stellar Network ; September 2015` |
 | `RPC_URL` | `https://mainnet.sorobanrpc.com` |
 | `ALLOWED_ORIGIN` | `https://aterriza.mintedinpe.com` (no final `/`) |
-| `ALLOWED_ORGANIZERS` | your organizer address(es), comma separated: the relayer then pays claims only for your prizes (recommended) |
+| `SUPER_ADMIN` | your `G...` address: you approve organizers from the web (recommended) |
+| `ALLOWED_ORGANIZERS` | optional, extra organizers fixed in settings, comma separated |
+| `ORGANIZERS_FILE` | optional, defaults to `organizers.json` next to `GAS_BOOK_FILE` |
 | `MAX_PAID_PER_HOUR` | optional, transactions paid per hour by everyone together (default 120) |
 | `GAS_BOOK_FILE` | `/data/gas-book.json`, with a Railway volume mounted at `/data` |
 
@@ -54,10 +56,19 @@ would call `localhost`.
 In the dashboard, add `aterriza.mintedinpe.com` to the allowed domains of the
 client ID.
 
+## Organizers
+
+With `SUPER_ADMIN` set, the relayer pays claims only for the admin's prizes, the
+ones in `ALLOWED_ORGANIZERS` and the ones the admin approved. An organizer
+connects a wallet and taps "Ask for access"; the admin connects theirs, taps
+"Sign in as admin" and approves. The wallet signs a transaction with sequence
+number 0: it moves nothing and is never sent. The list lives on the volume.
+Removing someone stops their unclaimed prizes from being claimed here. Without
+`SUPER_ADMIN` and `ALLOWED_ORGANIZERS`, anyone can organize.
+
 ## What the relayer pays for
 
-Claims of USDC prizes of at least 0.5 USDC (and, with `ALLOWED_ORGANIZERS`, only
-yours), passkey account creation, and the winner's `approve` and CCTP transfer.
+Claims of USDC prizes of at least 0.5 USDC (and only for allowed organizers, see above), passkey account creation, and the winner's `approve` and CCTP transfer.
 The gas budget on Base follows the prize's size, not what is transferred.
 
 ## Known limits

@@ -14,3 +14,4 @@ contracts/market/test_snapshots/
 contracts/credential/test_snapshots/
 relayer/.gas-*
 dist-pilot/
+relayer/.organizers.json*

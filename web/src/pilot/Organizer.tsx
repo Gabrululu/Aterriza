@@ -5,7 +5,9 @@ import { Address, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { parseUnits } from "viem";
 import { call, stellarBalances, transferFee } from "../p2p-test/stellar";
 import { wallets, type Wallet } from "./wallets";
-import { at } from "./errors";
+import { at, fail } from "./errors";
+import { getAccess, type Access } from "./access";
+import { AdminPanel, RequestAccess } from "./AccessCards";
 import { claimKey, claimPath, newSecret } from "./short-link";
 import { Card, Copy, type Run } from "./ui";
 import { MAX_USDC, deployment, getPrize, stellarUsdc } from "./chain";
@@ -40,6 +42,7 @@ export function Organizer({ run, busy }: { run: Run; busy: string }) {
   const [account, setAccount] = useState("");
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [balance, setBalance] = useState("");
+  const [access, setAccess] = useState<Access | null>(null);
   const [amount, setAmount] = useState("1");
   const [count, setCount] = useState("1");
   const [fee, setFee] = useState("0.25");
@@ -79,10 +82,12 @@ export function Organizer({ run, busy }: { run: Run; busy: string }) {
       setBalance((await stellarBalances(address).catch(at("billetera"))).usdc);
       setWallet(chosen);
       setAccount(address);
+      setAccess(await getAccess(address));
     });
   const disconnect = () => {
     setWallet(null);
     setAccount("");
+    setAccess(null);
     setQuote(null);
   };
   const change = (set: (v: string) => void) => (e: { target: { value: string } }) => {
@@ -97,6 +102,12 @@ export function Organizer({ run, busy }: { run: Run; busy: string }) {
             : "";
 
   const create = async () => {
+    // Prizes of an organizer the service doesn't cover could not be claimed: check before locking money.
+    const current = await getAccess(account);
+    setAccess(current);
+    if (!current.allowed) {
+      throw fail("P-11", tr("Tu billetera no está aprobada para organizar.", "Sua carteira não está aprovada para organizar.", "Your wallet isn't approved to organize."), tr("Pide acceso antes de crear premios. No se movió dinero.", "Peça acesso antes de criar prêmios. Nenhum dinheiro foi movido.", "Ask for access before creating prizes. No money moved."));
+    }
     const secrets = Array.from({ length: quote!.n }, newSecret);
     const keys = secrets.map(claimKey);
     const batch: Batch = {
@@ -156,13 +167,24 @@ export function Organizer({ run, busy }: { run: Run; busy: string }) {
           <p className="hint">{tr("El ganador no necesita ninguna: entra con su huella o rostro.", "O vencedor não precisa de nenhuma: entra com a digital ou o rosto.", "Winners need none: they sign in with fingerprint or face.")}</p>
         </Card>
       ) : (
-        <Card title={tr("Nuevos premios", "Novos prêmios", "New prizes")}>
+        <>
+        <Card title={tr("Tu billetera", "Sua carteira", "Your wallet")}>
           <p className="account">
             <span className="dot" /> {wallet!.name} · {account.slice(0, 6)}…{account.slice(-6)} · <strong>{balance} USDC</strong>
           </p>
           <p className="switch">
             <button className="link" disabled={Boolean(busy)} onClick={disconnect}>{tr("Cambiar de billetera", "Trocar de carteira", "Change wallet")}</button>
           </p>
+          {!access && (
+            <button className="ghost" disabled={Boolean(busy)} onClick={() => run(tr("Revisando tu acceso…", "Verificando seu acesso…", "Checking your access…"), async () => setAccess(await getAccess(account)))}>
+              {tr("Revisar mi acceso", "Verificar meu acesso", "Check my access")}
+            </button>
+          )}
+        </Card>
+        {access?.admin && <AdminPanel wallet={wallet!} account={account} run={run} busy={busy} />}
+        {access && !access.allowed && <RequestAccess wallet={wallet!} account={account} run={run} busy={busy} access={access} onChange={setAccess} />}
+        {access?.allowed && (
+        <Card title={tr("Nuevos premios", "Novos prêmios", "New prizes")}>
           {Number(balance) === 0 && (
             <p className="warn">{tr("Esta cuenta no tiene USDC en Stellar. Si es nueva, envíale XLM, activa el activo USDC (trustline) y luego USDC.", "Esta conta não tem USDC na Stellar. Se for nova, envie XLM, ative o ativo USDC (trustline) e depois envie USDC.", "This account has no USDC on Stellar. If it's new, send it XLM, add the USDC asset (trustline), then USDC.")}</p>
           )}
@@ -207,6 +229,8 @@ export function Organizer({ run, busy }: { run: Run; busy: string }) {
             </>
           )}
         </Card>
+        )}
+        </>
       )}
 
       {batches.map((b) => (
