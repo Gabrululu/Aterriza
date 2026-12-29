@@ -41,6 +41,7 @@ import { validateDeploy } from "./deploy.mjs";
 import { allowlist, isDeploy, validateInvoke } from "./invoke.mjs";
 import { MIN_PRIZE, gasBook, gasSender } from "./gas.mjs";
 import { isAddress, organizerStore, sessions, verifyProof } from "./admin.mjs";
+import { walletReport } from "./wallets.mjs";
 
 function need(name) {
   const v = process.env[name];
@@ -231,7 +232,7 @@ const adminActions = {
   remove: (a) => store.remove(a),
 };
 
-function adminAct({ token, action, address }) {
+async function adminAct({ token, action, address }) {
   needAdmin();
   adminSessions.check(token);
   if (!Object.hasOwn(adminActions, action)) throw new HttpError(400, "unknown action");
@@ -240,7 +241,8 @@ function adminAct({ token, action, address }) {
     adminActions[action](address);
     console.log(`  admin ${action} ${address}`);
   }
-  return { ...store.list(), fixed: organizers };
+  const wallets = await walletReport({ server, feeAddress: relayer.publicKey(), gas: fundGas });
+  return { ...store.list(), fixed: organizers, wallets };
 }
 
 function send(res, status, body) {
@@ -281,7 +283,7 @@ const http = createServer(async (req, res) => {
     }
     if (req.method === "POST" && req.url === "/admin") {
       if (!adminLimiter.allow(clientIp(req))) throw new HttpError(429, "too many requests");
-      return send(res, 200, adminAct(await readBody(req)));
+      return send(res, 200, await adminAct(await readBody(req)));
     }
     if (req.method === "POST" && req.url === "/claim") {
       if (!limiter.allow(clientIp(req))) throw new HttpError(429, "too many requests");

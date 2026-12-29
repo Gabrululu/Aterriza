@@ -123,3 +123,10 @@ a.chip { text-decoration: none; display: inline-block; }
 .card h3 { margin: 1rem 0 0.25rem; font-size: 1rem; }
 .linkrow code { font-size: 0.8rem; }
 .linkrow strong { overflow-wrap: anywhere; }
+.balance { display: flex; flex-direction: column; gap: 0.25rem; margin-top: 0.6rem; padding: 0.8rem; border: 2px solid var(--line); border-radius: 0.8rem; background: #fff; }
+.balance strong { font-size: 1.4rem; }
+.balance.low { border-color: var(--coral); }
+.balance em { font-style: normal; font-weight: 700; color: #b00020; }
+.balance code { font-size: 0.72rem; overflow-wrap: anywhere; }
+.balance .hint { margin: 0; }
+.balance div { display: flex; flex-wrap: wrap; gap: 0.5rem; }

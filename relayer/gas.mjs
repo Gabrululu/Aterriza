@@ -38,6 +38,9 @@ export function gasBook(file) {
   const today = () => new Date().toISOString().slice(0, 10);
 
   return {
+    cap: DAILY_CAP,
+    /** Gas sends made today. */
+    today: () => book.days[today()] ?? 0,
     /** `amount` is the prize's, read from the contract: it caps the gas budget. */
     claimed(account, amount) {
       if (!book.claimed.includes(account)) book.claimed.push(account);
@@ -102,5 +105,9 @@ export function gasSender(privateKey, book, rpcUrl = "https://mainnet.base.org")
     return { hash };
   };
   fund.address = wallet.account.address;
+  fund.perSend = GAS_WEI;
+  fund.cap = book.cap;
+  fund.today = book.today;
+  fund.balance = () => chain.getBalance({ address: fund.address });
   return fund;
 }

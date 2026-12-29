@@ -63,6 +63,9 @@ ones in `ALLOWED_ORGANIZERS` and the ones the admin approved. An organizer
 connects a wallet and taps "Ask for access"; the admin connects theirs, taps
 "Sign in as admin" and approves. The wallet signs a transaction with sequence
 number 0: it moves nothing and is never sent. The list lives on the volume.
+The panel also shows the two balances the relayer spends from (XLM for fees, ETH
+on Base for gas), with their addresses, and marks them under 5 spendable XLM or
+20 gas top-ups.
 Removing someone stops their unclaimed prizes from being claimed here. Without
 `SUPER_ADMIN` and `ALLOWED_ORGANIZERS`, anyone can organize.
 

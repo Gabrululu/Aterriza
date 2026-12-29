@@ -94,6 +94,7 @@ export function AdminPanel({ wallet, account, run, busy }: Props) {
         </>
       ) : (
         <>
+          {data.wallets && <Balances {...data.wallets} />}
           <h3>{tr("Solicitudes", "Pedidos", "Requests")} ({data.pending.length})</h3>
           {data.pending.length === 0 && <p className="hint">{tr("No hay solicitudes.", "Não há pedidos.", "No requests.")}</p>}
           {rows(data.pending, (r) => (
@@ -115,9 +116,58 @@ export function AdminPanel({ wallet, account, run, busy }: Props) {
               {tr("Quitar", "Remover", "Remove")}
             </button>
           ))}
-          <button className="ghost" disabled={Boolean(busy)} onClick={() => act("list")}>{tr("Actualizar lista", "Atualizar lista", "Refresh list")}</button>
+          <button className="ghost" disabled={Boolean(busy)} onClick={() => act("list")}>{tr("Actualizar lista y saldos", "Atualizar lista e saldos", "Refresh list and balances")}</button>
         </>
       )}
     </Card>
+  );
+}
+
+/** The relayer's two accounts, so the admin knows when and where to top up. */
+function Balances({ fee, gas }: NonNullable<Organizers["wallets"]>) {
+  const unknown = tr("No se pudo leer", "Não foi possível ler", "Couldn't read it");
+  const account = (title: string, amount: string, low: boolean, address: string, url: string, hint: string) => (
+    <div className={`balance ${low ? "low" : ""}`}>
+      <span>{title}</span>
+      <strong>{amount}</strong>
+      {low && <em>{tr("Saldo bajo: recarga", "Saldo baixo: recarregue", "Low balance: top up")}</em>}
+      <code>{address}</code>
+      <p className="hint">{hint}</p>
+      <div>
+        <Copy text={address} label={tr("Copiar dirección", "Copiar endereço", "Copy address")} />
+        <a className="chip" href={url} target="_blank" rel="noreferrer">{tr("Ver movimientos", "Ver movimentos", "View activity")}</a>
+      </div>
+    </div>
+  );
+  return (
+    <>
+      <h3>{tr("Saldos del relayer", "Saldos do relayer", "Relayer balances")}</h3>
+      {account(
+        tr("Comisiones en Stellar", "Taxas na Stellar", "Stellar fees"),
+        fee.xlm === null ? unknown : `${Number(fee.xlm).toFixed(2)} XLM`,
+        fee.low,
+        fee.address,
+        `https://stellar.expert/explorer/public/account/${fee.address}`,
+        tr("Envía XLM por la red Stellar.", "Envie XLM pela rede Stellar.", "Send XLM on the Stellar network."),
+      )}
+      {gas ? (
+        <>
+          {account(
+            tr("Gas para ganadores en Base", "Gas para vencedores na Base", "Winners' gas on Base"),
+            gas.eth === null ? unknown : `${Number(gas.eth).toFixed(6)} ETH`,
+            gas.low,
+            gas.address,
+            `https://basescan.org/address/${gas.address}`,
+            tr("Envía ETH por la red Base, no por Ethereum.", "Envie ETH pela rede Base, não pela Ethereum.", "Send ETH on the Base network, not Ethereum."),
+          )}
+          <p className="hint">
+            {gas.sends !== null && tr(`Alcanza para unos ${gas.sends} envíos de gas. `, `Dá para cerca de ${gas.sends} envios de gas. `, `Enough for about ${gas.sends} gas top-ups. `)}
+            {tr(`Hoy: ${gas.today} de ${gas.cap}.`, `Hoje: ${gas.today} de ${gas.cap}.`, `Today: ${gas.today} of ${gas.cap}.`)}
+          </p>
+        </>
+      ) : (
+        <p className="warn">{tr("El relayer no tiene billetera de gas: falta BASE_GAS_KEY.", "O relayer não tem carteira de gas: falta BASE_GAS_KEY.", "The relayer has no gas wallet: BASE_GAS_KEY is missing.")}</p>
+      )}
+    </>
   );
 }

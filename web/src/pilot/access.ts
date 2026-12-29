@@ -25,6 +25,11 @@ export interface Organizers {
   approved: Row[];
   /** Set in the relayer's settings; not changed from here. */
   fixed: string[];
+  /** What the relayer spends from. A balance is null when it couldn't be read. */
+  wallets?: {
+    fee: { address: string; xlm: string | null; low: boolean };
+    gas: { address: string; eth: string | null; sends: number | null; low: boolean; today: number; cap: number } | null;
+  };
 }
 
 async function api<T>(path: string, body?: unknown): Promise<T> {
