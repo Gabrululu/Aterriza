@@ -41,8 +41,10 @@ function App() {
             <a href="#/organizador" className={organizer ? "on" : ""}>{tr("Organizador", "Organizador", "Organizer")}</a>
           </nav>
         )}
-        <span className="net">MAINNET</span>
-        <LangSelect />
+        <div className="top-right">
+          <span className="net">MAINNET</span>
+          <LangSelect />
+        </div>
       </header>
       <main>
         {!deployment ? (

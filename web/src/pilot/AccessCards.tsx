@@ -74,7 +74,7 @@ export function AdminPanel({ wallet, account, run, busy }: Props) {
 
   const rows = (list: Row[], buttons: (r: Row) => React.ReactNode) =>
     list.map((r) => (
-      <div className="linkrow" key={r.address}>
+      <div className="linkrow person" key={r.address}>
         <span>
           {r.note && <strong>{r.note} </strong>}
           <code title={r.address}>{short(r.address)}</code>
@@ -85,7 +85,7 @@ export function AdminPanel({ wallet, account, run, busy }: Props) {
     ));
 
   return (
-    <Card title={tr("Administrar organizadores", "Gerenciar organizadores", "Manage organizers")} tone="blue">
+    <Card title={tr("Administrar organizadores", "Gerenciar organizadores", "Manage organizers")}>
       {!data ? (
         <>
           <p>{tr("Aprueba o quita quién puede organizar premios.", "Aprove ou remova quem pode organizar prêmios.", "Approve or remove who can organize prizes.")}</p>
