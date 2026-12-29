@@ -1,5 +1,14 @@
 # Testnet evidence
 
+## P2P.me route: USDC from Stellar testnet to Base Sepolia, 2026-12-28
+
+Sent from the web app (branch `p2pme`) with Circle's CCTP and Forwarding Service. 3.00 USDC burned on Stellar, fee 0.052674 USDC, 2.947326 USDC minted to `0xB6E987…15A82e` on Base Sepolia. Selling on P2P.me was not tested.
+
+| Step | Transaction |
+|---|---|
+| `deposit_for_burn_with_hook` on Stellar testnet | [`24b49a82…`](https://stellar.expert/explorer/testnet/tx/24b49a8264abecd6779c5302fc0bd620079e7eeb9d40583bf4db500a29d2a1d6) |
+| Mint on Base Sepolia, submitted by Circle | [`0x9a93739c…`](https://sepolia.basescan.org/tx/0x9a93739cf433f91d78f5af34e2b12b2c7978634960500380ce55448dc9d6e622) |
+
 ## Current deployment: full flow in the web app, 2026-12-28
 
 These are the contracts in `web/src/deployment.json`. The organizer signed with a wallet; the bodega and the winner used passkey smart accounts, with the relayer paying their fees.

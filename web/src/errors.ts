@@ -105,7 +105,9 @@ export function describeContractError(e: unknown, contractId: string): Error {
       ? [market, "B"]
       : contractId === config.deployment.credential
         ? [credential, "C"]
-        : [prize, "P"];
+        : contractId === config.deployment.prize
+          ? [prize, "P"]
+          : [{}, "X"]; // contracts that are not ours
   const found = describe(text, table, prefix);
   if (!found) return e instanceof Error ? e : new Error(text);
   const number = Number(/-(\d+)$/.exec(found.code!)?.[1]);

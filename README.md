@@ -35,6 +35,16 @@ Community organizers pay small prizes in crypto. To spend one, the winner has to
 
 If something goes wrong: an unpaid order refunds the winner, with compensation taken from the bodega's stake; a "paid but nothing arrived" dispute is settled by **2 of 3 arbiters** named by the organizer (by the organizer until they are named). Either way the funds can only go to the winner or to that bodega.
 
+## Cash out on P2P.me (branch `p2pme`, testnet)
+
+A second way out, offered in Peru: the winner sends USDC to their own [P2P.me](https://p2p.me) account on Base and sells it there.
+
+1. They paste their Base address (checksum checked) and confirm it is theirs.
+2. They approve and call `deposit_for_burn_with_hook` on Circle's CCTP contract on Stellar. The relayer pays the fee for those two calls, and only for USDC to Base.
+3. Circle's Forwarding Service mints on Base and takes its fee from the amount.
+
+On testnet the funds arrive on **Base Sepolia**, so selling them on P2P.me has not been tested. Mainnet needs Circle's mainnet contracts, the mainnet fee API and a review of this path with real, small amounts.
+
 ## Latin American countries
 
 A selector switches currency, reference rate, payment apps and wording for Peru, Mexico, Colombia, Brazil, Argentina, Chile, Bolivia, Paraguay and Ecuador (`?country=MX` works in links). Each shop registers in one country and winners only see shops from theirs. The contracts did not change: a price is just a number per dollar, and the country travels as a prefix of the shop's area (`MX|Coyoacán`), so shops registered earlier read as Peru.

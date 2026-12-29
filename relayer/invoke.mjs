@@ -20,11 +20,36 @@ export const SPONSORED = {
   prize: ["create_batch", "reclaim"],
 };
 
+// The P2P.me route (web/src/cctp.ts): USDC to Base through Circle's CCTP.
+export const TOKEN_MESSENGER = "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP";
+const BASE_DOMAIN = 6;
+
 /** Map of contract id to the set of function names the relayer pays for. */
 export function allowlist(deployment) {
-  return new Map(
+  const allowed = new Map(
     Object.entries(SPONSORED).map(([name, functions]) => [deployment[name], new Set(functions)]),
   );
+  if (deployment.token) {
+    allowed.set(deployment.token, new Set(["approve"]));
+    allowed.set(TOKEN_MESSENGER, new Set(["deposit_for_burn_with_hook"]));
+    allowed.token = deployment.token;
+  }
+  return allowed;
+}
+
+// Token and CCTP are not our contracts, so their arguments are checked too.
+function checkCctp(call, contract, token) {
+  const address = (value) => (value?.type === "scvAddress" ? Address.fromScAddress(value.address).toString() : "");
+  const args = call.args;
+  if (contract === token && address(args[1]) !== TOKEN_MESSENGER) {
+    throw new HttpError(403, "only approvals for the CCTP route are sponsored");
+  }
+  if (contract === TOKEN_MESSENGER) {
+    const domain = args[2]?.type === "scvU32" ? args[2].u32 : undefined;
+    if (domain !== BASE_DOMAIN || address(args[4]) !== token) {
+      throw new HttpError(403, "only USDC to Base is sponsored");
+    }
+  }
 }
 
 export function validateInvoke(body, allowed) {
@@ -48,6 +73,7 @@ export function validateInvoke(body, allowed) {
   if (!allowed.get(contract)?.has(functionName)) {
     throw new HttpError(403, "this call is not sponsored");
   }
+  if (contract === allowed.token || contract === TOKEN_MESSENGER) checkCctp(call, contract, allowed.token);
   for (const entry of auth) {
     const credentials = entry.credentials;
     if (credentials.type === "sorobanCredentialsSourceAccount") {

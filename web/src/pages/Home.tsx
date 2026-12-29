@@ -13,6 +13,7 @@ import { isRegistered, prove, registrationCode, seal } from "../private";
 import { Rate, useRate } from "../rate";
 import { Session, enableUsdc, read, send } from "../session";
 import { Actions, Card, Copy, Feedback, Loading, Stale, Steps, useAction } from "../ui";
+import { P2pSend, P2pTransfers } from "./P2p";
 
 const { market, credential } = config.deployment;
 
@@ -21,6 +22,7 @@ export default function Home({ session, scanned }: { session: Session; scanned?:
   const action = useAction();
   const country = useCountry();
   const rate = useRate(country);
+  const [route, setRoute] = useState<"shop" | "p2p">("shop");
   const { data, problem, reload } = useLive(async () => {
     const [balance, level, members, shops, orders, limits] = await Promise.all([
       getBalance(me).catch((e) => (e instanceof ContractRefused ? null : Promise.reject(e))),
@@ -70,7 +72,22 @@ export default function Home({ session, scanned }: { session: Session; scanned?:
         </Card>
       )}
 
-      {balance > 0n ? (
+      {/* The P2P.me route is offered in the pilot country only. */}
+      {balance > 0n && country === "PE" && (
+        <fieldset className="segmented">
+          <legend>{t("¿Dónde quieres cambiarlos?", "Where do you want to swap them?")}</legend>
+          {([["shop", t("En una bodega", "At a shop")], ["p2p", t("En P2P.me", "On P2P.me")]] as const).map(([id, label]) => (
+            <label key={id} className={route === id ? "on" : ""}>
+              <input type="radio" name="route" checked={route === id} onChange={() => { setRoute(id); action.clear(); }} />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      {balance > 0n && country === "PE" && route === "p2p" ? (
+        <P2pSend session={session} balance={balance} action={action} done={reload} />
+      ) : balance > 0n ? (
         <Sell key={country} country={country} session={session} shops={data.shops} scanned={scanned} max={max} balance={balance} rate={rate} action={action} done={reload} />
       ) : (
         active.length === 0 && (
@@ -79,6 +96,8 @@ export default function Home({ session, scanned }: { session: Session; scanned?:
           </Card>
         )
       )}
+
+      <P2pTransfers key={data.balance?.toString()} owner={me} />
 
       {verified ? (
         <p className="verified">
