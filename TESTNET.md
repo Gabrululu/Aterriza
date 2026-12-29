@@ -1,6 +1,35 @@
 # Testnet evidence
 
-## Full flow in the web app, 2026-12-27
+## Current deployment: full flow in the web app, 2026-12-28
+
+These are the contracts in `web/src/deployment.json`. The organizer signed with a wallet; the bodega and the winner used passkey smart accounts, with the relayer paying their fees.
+
+| Contract | Id |
+|---|---|
+| Prize | [`CBBABKEEQ2BIYQHLA5DBRJSIDLBZJ6YBMKKS6HWWRDBUJGM4CKMMS4NB`](https://stellar.expert/explorer/testnet/contract/CBBABKEEQ2BIYQHLA5DBRJSIDLBZJ6YBMKKS6HWWRDBUJGM4CKMMS4NB) |
+| Credential (ZK verifier) | [`CCQSTSXMETSGUUWZRKI6H47DEYEEYTC4OYIO652UFSE5PMH2IAMSG76L`](https://stellar.expert/explorer/testnet/contract/CCQSTSXMETSGUUWZRKI6H47DEYEEYTC4OYIO652UFSE5PMH2IAMSG76L) |
+| Market | [`CA3XGL7L5FRRJNF2UQBMIIZC5OSS3OSGMGSXQBQLCROKQLG767P5IMG2`](https://stellar.expert/explorer/testnet/contract/CA3XGL7L5FRRJNF2UQBMIIZC5OSS3OSGMGSXQBQLCROKQLG767P5IMG2) |
+| Resolver | [`CBHKS45VPEDE2QEPLRZJ635N25RJRGXWVHMJIO22L5XCJDYBIXEC5CJR`](https://stellar.expert/explorer/testnet/contract/CBHKS45VPEDE2QEPLRZJ635N25RJRGXWVHMJIO22L5XCJDYBIXEC5CJR) |
+| Trustless Work escrow of the sale | [`CDGTOJOVFCBT6BTG2IWMIHMPJAIMECIBDQL5VFIMRXGNNWCKDEUIUDPY`](https://stellar.expert/explorer/testnet/contract/CDGTOJOVFCBT6BTG2IWMIHMPJAIMECIBDQL5VFIMRXGNNWCKDEUIUDPY) |
+
+| Step | Transaction |
+|---|---|
+| Organizer activates the event from the app with the one-time link | [`a3cbe0d4…`](https://stellar.expert/explorer/testnet/tx/a3cbe0d43ce4527951ef3605c5a5ef4d77859aaf0153c134607debe5661701d6) |
+| Bodega's passkey smart account is created | [`482137a7…`](https://stellar.expert/explorer/testnet/tx/482137a7e0a54edd9525f27dced370d9e970a7d9a675fb37f05b65276de20d7f) |
+| Bodega joins the circle | [`e7163405…`](https://stellar.expert/explorer/testnet/tx/e7163405483e76ee7f7b5c41d668a35240e830d22db0faee5c33c48c2c4ad164) |
+| Organizer sponsors the bodega's stake | [`ad1f74eb…`](https://stellar.expert/explorer/testnet/tx/ad1f74eb99f9188a30079d7fa3014fd667ee55c371de6b3373aae83e4f4ec5d6) |
+| Organizer approves the bodega | [`6ef8234c…`](https://stellar.expert/explorer/testnet/tx/6ef8234c648437b75e8999ad6eb2fad99b463268ace11129425a76bbd3f74954) |
+| Organizer funds the prizes | [`67fe3f15…`](https://stellar.expert/explorer/testnet/tx/67fe3f151ebda94bd410207517ae08493af41380006486ea24f8924153cff101) |
+| Winner's passkey smart account is created | [`82b05776…`](https://stellar.expert/explorer/testnet/tx/82b05776489dfe8f7912dec3f665ee6f8a136ee9612398f1c6efd6200c6ae74c) |
+| Winner claims the prize | [`2563a773…`](https://stellar.expert/explorer/testnet/tx/2563a773a06f7ea27962be353e5574da7b805a6320cfc32cb0c2db53b3d02dd5) |
+| Winner sells 2 USDC | [`7b8953c3…`](https://stellar.expert/explorer/testnet/tx/7b8953c396a3ac435785458feebc3f7c2aa2db7c21641f9ff8bc1aa2dd3f6476) |
+| Bodega accepts: a Trustless Work escrow is deployed and funded | [`150d1d05…`](https://stellar.expert/explorer/testnet/tx/150d1d0542a3c2b098e2f06ade3b3998431cdceba158064afaf45e64b0e9b02f) |
+| Bodega marks the soles as paid | [`65fda2d2…`](https://stellar.expert/explorer/testnet/tx/65fda2d244525b065e009c3361fa2540ff821626e3baa5fe46d048470dd1ac3a) |
+| Winner confirms; the escrow pays the bodega | [`b135c6bf…`](https://stellar.expert/explorer/testnet/tx/b135c6bfacd897f5fbfd8bdb60edc193de19a7d9ea380a1b9b57e26fad452926) |
+| Organizer publishes the list of registered people | [`f2943e1b…`](https://stellar.expert/explorer/testnet/tx/f2943e1bb421e267a3e1483a6d1612c5be28478b045fda8ddcd56310b3fe3c1f) |
+| Winner verifies in zero knowledge (Groth16 proof made in the browser, checked on-chain) | [`7e7937c2…`](https://stellar.expert/explorer/testnet/tx/7e7937c20881fa9833913493d65e5dba4d3e4b5799c068ab04dba38ef355f4b1) |
+
+## Earlier deployment: full flow with ZK verification, 2026-12-27
 
 Organizer, bodega and winner each signed with a passkey smart account; the relayer paid every fee.
 
