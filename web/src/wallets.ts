@@ -28,7 +28,7 @@ const fail = (error: unknown): never => {
 export const wallets: Wallet[] = [
   {
     id: "freighter",
-    name: "Freighter",
+    name: "Varial",
     async connect() {
       const res = await freighter.requestAccess();
       if (res.error || !res.address) fail(res.error ?? t("instálala y vuelve a intentar", "install it and try again"));

@@ -45,6 +45,16 @@ A second way out, offered in Peru: the winner sends USDC to their own [P2P.me](h
 
 On testnet the funds arrive on **Base Sepolia**, so selling them on P2P.me has not been tested. Mainnet needs Circle's mainnet contracts, the mainnet fee API and a review of this path with real, small amounts.
 
+### Selling inside Aterriza (mainnet experiment, local only)
+
+`web/p2p.html` is a test page that `vite build` leaves out. It signs in by email (thirdweb wallet) and sells USDC on Base for soles with P2P.me's official [cash-out files](https://docs.p2p.foundation/for-builders/cash-out-quickstart) (`web/src/p2p-test/`, MIT). No integrator contract is needed.
+
+On 2026-12-28 one real order of 1 USDC for S/ 3.42 completed on **Base mainnet** (order 961611, about 10 minutes) and the soles arrived. The same day, 1 USDC sent from **Stellar mainnet** with Varial through CCTP reached that wallet as 0.94689 USDC ([Stellar](https://stellar.expert/explorer/public/tx/edb7d42e5269a207cc4db702af4abb944f879e5a473db57449d4ef3e67fd0d41), [Base](https://basescan.org/tx/0xe900024dd6587dcfd94e7b58e1bb95f63a779d31bea3853832bb0e4e9c250fb3)). The two legs were run separately: the sale used USDC sent directly on Base.
+
+```
+pnpm --filter aterriza-web dev   # then open http://localhost:5173/p2p.html
+```
+
 ## Latin American countries
 
 A selector switches currency, reference rate, payment apps and wording for Peru, Mexico, Colombia, Brazil, Argentina, Chile, Bolivia, Paraguay and Ecuador (`?country=MX` works in links). Each shop registers in one country and winners only see shops from theirs. The contracts did not change: a price is just a number per dollar, and the country travels as a prefix of the shop's area (`MX|Coyoacán`), so shops registered earlier read as Peru.
@@ -59,7 +69,7 @@ A selector switches currency, reference rate, payment apps and wording for Peru,
 
 ## For the bodega
 
-- Sign in with a **passkey**, or with **Freighter, LOBSTR, xBull or Albedo**.
+- Sign in with a **passkey**, or with **Varial (formerly Freighter), LOBSTR, xBull or Albedo**.
 - Print its **QR**: it opens the app with that bodega already chosen.
 - No USDC needed to start: the organizer can **sponsor the stake**, and gets it back.
 
