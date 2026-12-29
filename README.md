@@ -49,7 +49,7 @@ A selector switches currency, reference rate, payment apps and wording for Peru,
 
 ## For the bodega
 
-- Sign in with a **passkey**, or with **Freighter, LOBSTR, xBull or Albedo**.
+- Sign in with a **passkey**, or with **Varial (formerly Freighter), LOBSTR, xBull or Albedo**.
 - Print its **QR**: it opens the app with that bodega already chosen.
 - No USDC needed to start: the organizer can **sponsor the stake**, and gets it back.
 
