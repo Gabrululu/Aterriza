@@ -92,3 +92,19 @@ test("rejects other approvals, chains, tokens and token calls", () => {
   rejects(body(burn(6, id(7))));
   rejects(body({ contract: deployment.token, name: "transfer" }));
 });
+
+test("the mainnet pilot sponsors the prize contract, USDC and its own CCTP contract only", () => {
+  const pilot = allowlist({ prize: id(3), token: id(4), tokenMessenger: id(5) });
+  const mainnetBurn = { contract: id(5), name: "deposit_for_burn_with_hook", fnArgs: burn(6).fnArgs };
+  validateInvoke(body(mainnetBurn), pilot);
+  validateInvoke(body(approve(id(5))), pilot);
+  assert.throws(() => validateInvoke(body(burn(6)), pilot), HttpError);
+  assert.throws(() => validateInvoke(body(approve(TOKEN_MESSENGER)), pilot), HttpError);
+  assert.throws(() => validateInvoke(body(), pilot), HttpError);
+});
+
+test("on mainnet the prize contract is not sponsored, the winner's calls are", () => {
+  const live = allowlist({ prize: deployment.prize, token: deployment.token }, { mainnet: true });
+  assert.throws(() => validateInvoke(body({ contract: deployment.prize, name: "create_batch" }), live), (e) => e.status === 403);
+  assert.ok(live.get(deployment.token).has("approve"));
+});

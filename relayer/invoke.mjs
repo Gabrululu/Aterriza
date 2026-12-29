@@ -25,26 +25,31 @@ export const TOKEN_MESSENGER = "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM
 const BASE_DOMAIN = 6;
 
 /** Map of contract id to the set of function names the relayer pays for. */
-export function allowlist(deployment) {
+export function allowlist(deployment, { mainnet = false } = {}) {
+  // The mainnet pilot deploys the prize contract only, and its organizers sign and
+  // pay with their own wallet: sponsoring prize calls would only spend our fees.
   const allowed = new Map(
-    Object.entries(SPONSORED).map(([name, functions]) => [deployment[name], new Set(functions)]),
+    Object.entries(SPONSORED)
+      .filter(([name]) => deployment[name] && !(mainnet && name === "prize"))
+      .map(([name, functions]) => [deployment[name], new Set(functions)]),
   );
   if (deployment.token) {
     allowed.set(deployment.token, new Set(["approve"]));
-    allowed.set(TOKEN_MESSENGER, new Set(["deposit_for_burn_with_hook"]));
+    allowed.messenger = deployment.tokenMessenger ?? TOKEN_MESSENGER;
+    allowed.set(allowed.messenger, new Set(["deposit_for_burn_with_hook"]));
     allowed.token = deployment.token;
   }
   return allowed;
 }
 
 // Token and CCTP are not our contracts, so their arguments are checked too.
-function checkCctp(call, contract, token) {
+function checkCctp(call, contract, token, messenger) {
   const address = (value) => (value?.type === "scvAddress" ? Address.fromScAddress(value.address).toString() : "");
   const args = call.args;
-  if (contract === token && address(args[1]) !== TOKEN_MESSENGER) {
+  if (contract === token && address(args[1]) !== messenger) {
     throw new HttpError(403, "only approvals for the CCTP route are sponsored");
   }
-  if (contract === TOKEN_MESSENGER) {
+  if (contract === messenger) {
     const domain = args[2]?.type === "scvU32" ? args[2].u32 : undefined;
     if (domain !== BASE_DOMAIN || address(args[4]) !== token) {
       throw new HttpError(403, "only USDC to Base is sponsored");
@@ -73,7 +78,7 @@ export function validateInvoke(body, allowed) {
   if (!allowed.get(contract)?.has(functionName)) {
     throw new HttpError(403, "this call is not sponsored");
   }
-  if (contract === allowed.token || contract === TOKEN_MESSENGER) checkCctp(call, contract, allowed.token);
+  if (contract === allowed.token || contract === allowed.messenger) checkCctp(call, contract, allowed.token, allowed.messenger);
   for (const entry of auth) {
     const credentials = entry.credentials;
     if (credentials.type === "sorobanCredentialsSourceAccount") {

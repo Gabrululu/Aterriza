@@ -1,0 +1,68 @@
+// Mainnet pilot: organizer and winner screens. Built on its own (vite.pilot.config.ts).
+import "../polyfill";
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import "@fontsource/anton/latin-400.css";
+import "@fontsource-variable/dm-sans";
+import "../styles.css";
+import "./pilot.css";
+import { MAX_USDC, deployment } from "./chain";
+import { Landing } from "./Landing";
+import { Organizer } from "./Organizer";
+import { isClaimHash } from "./short-link";
+import { Card, Logo, Toasts, useRun } from "./ui";
+import { Winner } from "./Winner";
+import { LangSelect, tr, useLang } from "./lang";
+
+function App() {
+  const [hash, setHash] = useState(location.hash);
+  useLang();
+  const { busy, problem, run, clear } = useRun();
+  useEffect(() => {
+    const change = () => {
+      setHash(location.hash);
+      clear();
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, [clear]);
+
+  if (hash === "" || hash === "#" || hash === "#/") return <Landing />;
+  const organizer = hash.startsWith("#/organizador");
+  const claiming = isClaimHash(hash);
+  return (
+    <div className="app">
+      <header className="top">
+        <Logo />
+        {!claiming && (
+          <nav className="tabs">
+            <a href="#/premio" className={organizer ? "" : "on"}>{tr("Mi premio", "Meu prêmio", "My prize")}</a>
+            <a href="#/organizador" className={organizer ? "on" : ""}>{tr("Organizador", "Organizador", "Organizer")}</a>
+          </nav>
+        )}
+        <span className="net">MAINNET</span>
+        <LangSelect />
+      </header>
+      <main>
+        {!deployment ? (
+          <Card title={tr("Falta desplegar", "Falta implantar", "Not deployed yet")}>
+            <p><code>.\scripts\mainnet-deploy.ps1</code></p>
+          </Card>
+        ) : organizer ? (
+          <Organizer run={run} busy={busy} />
+        ) : (
+          <Winner key={hash} hash={hash} run={run} busy={busy} />
+        )}
+      </main>
+      <footer className="note">{tr(`Piloto en mainnet: es dinero real. Máximo ${MAX_USDC} USDC por premio. Hecho en Perú 🇵🇪`, `Piloto na mainnet: é dinheiro real. Máximo de ${MAX_USDC} USDC por prêmio. Feito no Peru 🇵🇪`, `Mainnet pilot: this is real money. Up to ${MAX_USDC} USDC per prize. Made in Peru 🇵🇪`)}</footer>
+      <Toasts busy={busy} problem={problem} clear={clear} />
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);

@@ -7,9 +7,10 @@ import { viemAdapter } from "thirdweb/adapters/viem";
 import { base } from "thirdweb/chains";
 import { inAppWallet, preAuthenticate } from "thirdweb/wallets/in-app";
 import { createPublicClient, erc20Abi, formatEther, formatUnits, http, isAddress, parseUnits, type WalletClient } from "viem";
-import { appealDispute, cashOut, finishCashOut, getQuote, getReport, network, raiseDispute } from "./cash-out.js";
+import { cashOut, finishCashOut, getQuote, network } from "./cash-out.js";
 import { payoutDetails } from "./countries.js";
 import { explain } from "./messages.js";
+import { Orders, type Paid, type Run } from "./Orders";
 import { StellarIn } from "./StellarIn";
 import "./style.css";
 
@@ -24,7 +25,6 @@ const MAX_USDC = 5; // untested code with real money: keep the amounts small
 
 type Quote = Awaited<ReturnType<typeof getQuote>> & { usdc: bigint };
 type Saved = { details: string; hash?: `0x${string}`; found?: boolean; placedAt?: number };
-type Paid = { orderId: string; placedAt: number };
 
 // The contract calls a sale "paid" once the USDC has left the wallet, not when the soles arrive.
 const STATUS_TEXT: Record<string, string> = {
@@ -78,8 +78,6 @@ function App() {
     </main>
   );
 }
-
-type Run = (label: string, action: () => Promise<void>) => Promise<void>;
 
 function Login({ run, busy, onDone }: { run: Run; busy: string; onDone: () => void }) {
   const [email, setEmail] = useState("");
@@ -287,50 +285,6 @@ function Sell({ user, run, busy, sell }: { user: `0x${string}`; run: Run; busy: 
           </button>
         </>
       )}
-    </section>
-  );
-}
-
-function Orders({ walletClient, orders, run, busy }: { walletClient: WalletClient; orders: Paid[]; run: Run; busy: string }) {
-  const [last4, setLast4] = useState("");
-  const [news, setNews] = useState<Record<string, Awaited<ReturnType<typeof getReport>>>>({});
-  if (!orders.length) return null;
-  const check = async (id: string) => {
-    const report = await getReport(BigInt(id));
-    setNews((n) => ({ ...n, [id]: report }));
-  };
-  return (
-    <section>
-      <h2>Órdenes completadas</h2>
-      <label>
-        ¿No llegó? Últimos 4 dígitos de la operación (si hay)
-        <input inputMode="numeric" maxLength={4} value={last4} onChange={(e) => setLast4(e.target.value.replace(/\D/g, ""))} />
-      </label>
-      {orders.map((o) => (
-        <div key={o.orderId}>
-          <p>
-            Orden {o.orderId} · {new Date(o.placedAt).toLocaleString("es-PE")}
-            {news[o.orderId] && ` · reporte: ${news[o.orderId].status}`}
-          </p>
-          <button
-            disabled={Boolean(busy)}
-            onClick={() =>
-              run("Enviando reporte…", async () => {
-                await raiseDispute({ walletClient, orderId: BigInt(o.orderId), last4Digits: BigInt(last4 || 0) });
-                await check(o.orderId);
-              })
-            }
-          >
-            Reportar que no llegó (desde 30 min)
-          </button>
-          <button disabled={Boolean(busy)} onClick={() => run("Consultando…", () => check(o.orderId))}>Ver estado del reporte</button>
-          {news[o.orderId]?.canAppeal && (
-            <button disabled={Boolean(busy)} onClick={() => run("Apelando…", async () => { await appealDispute({ walletClient, orderId: BigInt(o.orderId) }); await check(o.orderId); })}>
-              Apelar
-            </button>
-          )}
-        </div>
-      ))}
     </section>
   );
 }

@@ -1,0 +1,9 @@
+// The mainnet pilot's own Cloudflare site, separate from the testnet one.
+// Deploy from the p2pme branch: see the header of web/vite.pilot.config.ts.
+{
+  "name": "aterriza-pilot",
+  // Passkeys and prize links are bound to this address: do not change it once shared.
+  "routes": [{ "pattern": "aterriza.mintedinpe.com", "custom_domain": true }],
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./web/dist-pilot" }
+}

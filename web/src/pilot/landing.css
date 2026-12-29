@@ -1,0 +1,62 @@
+.landing { overflow-x: clip; }
+.landing main { max-width: 66rem; gap: 4.5rem; padding: 1rem 1.25rem 3rem; }
+.landing .top-end { display: flex; align-items: center; gap: 0.6rem; }
+.landing .pill { padding: 0.4rem 0.9rem; border-radius: 99px; background: #ffffff1f; color: #fff; font-weight: 700; text-decoration: none; }
+.landing h2 { font-size: clamp(2rem, 6vw, 2.8rem); line-height: 1.1; color: #fff; }
+
+.intro { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: center; gap: 3rem; padding-top: 1.5rem; }
+.kicker { margin: 0 0 0.75rem; color: var(--lime); font-weight: 800; }
+.intro h1 { margin: 0; font-family: var(--display); font-weight: 400; text-transform: uppercase; font-size: clamp(2.8rem, 9vw, 5rem); line-height: 1.05; }
+.intro h1 em { font-style: normal; color: var(--lime); }
+.lead { max-width: 31rem; font-size: 1.15rem; color: #e7dcff; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.5rem; }
+.cta { padding: 0.95rem 1.4rem; border: 2px solid var(--lime); border-radius: 0.8rem; background: var(--lime); color: var(--ink); font-weight: 800; text-align: center; text-decoration: none; transition: transform 0.15s; }
+.cta.alt { background: transparent; border-color: #fff; color: #fff; }
+.cta:hover { transform: translateY(-2px); }
+
+.ticket { justify-self: center; width: min(100%, 18rem); padding: 1.6rem 1.4rem; border-radius: 1.4rem; background: var(--paper); color: var(--ink); text-align: center; font-weight: 700; rotate: 3deg; box-shadow: 0.9rem 0.9rem 0 var(--coral), 0 30px 60px #0b022b66; }
+.ticket p { margin: 0.35rem 0; }
+.ticket-tag { display: inline-block; padding: 0.15rem 0.7rem; border-radius: 99px; background: var(--blue); font-size: 0.75rem; }
+.ticket-amount { font-family: var(--display); font-weight: 400; font-size: 3.6rem; line-height: 1.1; }
+.ticket p.ticket-foot { margin-top: 1rem; padding: 0.6rem; border-radius: 0.7rem; background: var(--lime); }
+
+.flow ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin: 1.5rem 0 0; padding: 0; list-style: none; }
+.flow li { padding: 1.4rem 1.25rem; border-radius: 1.1rem; background: var(--paper); color: var(--ink); }
+.flow li span { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--violet); color: #fff; font-weight: 800; }
+.flow h3 { margin: 0.9rem 0 0.35rem; font-size: 1.15rem; }
+.flow li p { margin: 0; color: var(--muted); }
+
+.truth { padding: 1.75rem 1.5rem; border-radius: 1.1rem; background: var(--pink); color: var(--ink); }
+.landing .truth h2 { color: var(--ink); }
+.truth p { margin: 0.75rem 0 0; max-width: 45rem; font-weight: 600; }
+
+.questions details { margin-top: 0.75rem; padding: 1rem 1.25rem; border-radius: 0.9rem; background: #ffffff14; }
+.questions h2 + details { margin-top: 1.5rem; }
+.questions summary { font-weight: 700; cursor: pointer; }
+.questions p { margin: 0.6rem 0 0; color: #e7dcff; }
+.landing .note a { color: var(--lime); }
+
+.compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.compare > div { padding: 1.75rem 1.5rem; border-radius: 1.1rem; }
+.compare .problem { background: #ffffff14; color: #fff; }
+.compare .solution { background: var(--lime); color: var(--ink); }
+.landing .compare .solution h2 { color: var(--ink); }
+.compare-lead { margin: 0.5rem 0 0; font-weight: 700; font-size: 1.1rem; }
+.compare ul { margin: 1.25rem 0 0; padding: 0; list-style: none; }
+.compare li { padding: 0.9rem 0; border-top: 2px solid #ffffff26; }
+.compare .solution li { border-top-color: #00000022; }
+.compare h3 { margin: 0 0 0.25rem; font-size: 1.05rem; }
+.compare li p { margin: 0; }
+.countries { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin: -2.5rem 0 0; padding: 0; list-style: none; }
+.countries li { padding: 0.45rem 0.9rem; border-radius: 99px; background: #ffffff1f; color: #fff; font-weight: 700; }
+
+@media (max-width: 48rem) {
+  .compare { grid-template-columns: minmax(0, 1fr); }
+  .intro { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; text-align: center; }
+  .lead { margin-inline: auto; }
+  .actions { flex-direction: column; }
+  .flow ol { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .cta { transition: none; } }
+/* A phone has no room for everything: the big button under the title goes to the same place. */
+@media (max-width: 30rem) { .landing .top .pill { display: none; } }

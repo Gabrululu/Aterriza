@@ -19,15 +19,22 @@
 //   WEBAUTHN_VERIFIER  WebAuthn verifier contract (default SDF testnet)
 //   DEPLOYER_ADDRESS   the kit's shared sign-only deployer (default SDF testnet)
 //   PORT               default 8787
+//   ALLOWED_ORGANIZERS mainnet: comma-separated addresses whose prizes we pay claims
+//                      for. Empty means any organizer.
+//   MAX_PAID_PER_HOUR  transactions paid per hour, all callers together (default 120)
+//   BASE_GAS_KEY       mainnet only, optional: 0x key of a small Base wallet that sends
+//                      winners their gas (default: relayer/.gas-key, see new-gas-wallet.mjs)
+//   GAS_BOOK_FILE      who already got gas (default relayer/.gas-book.json)
 
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
-  Address, Contract, Keypair, Networks, Operation, StrKey, TransactionBuilder, nativeToScVal, rpc, xdr,
+  Address, Contract, Keypair, Networks, Operation, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr,
 } from "@stellar/stellar-sdk";
-import { HttpError, Queue, RateLimiter, parseClaimBody } from "./validate.mjs";
+import { HttpError, Queue, RateLimiter, checkPrize, clientIp, parseClaimBody } from "./validate.mjs";
 import { validateDeploy } from "./deploy.mjs";
 import { allowlist, isDeploy, validateInvoke } from "./invoke.mjs";
+import { MIN_PRIZE, gasBook, gasSender } from "./gas.mjs";
 
 function need(name) {
   const v = process.env[name];
@@ -45,14 +52,17 @@ const deployment = JSON.parse(
     "utf8",
   ),
 );
-for (const name of ["prize", "market", "credential"]) {
+// On mainnet the pilot has the prize contract and USDC only.
+const mainnet = process.env.NETWORK_PASSPHRASE === Networks.PUBLIC;
+for (const name of mainnet ? ["prize", "token"] : ["prize", "market", "credential"]) {
   if (!StrKey.isValidContract(deployment[name])) {
     console.error(`deployment file has no valid ${name} contract: run \`pnpm run deploy\` in zk/`);
     process.exit(1);
   }
 }
 const contractId = deployment.prize;
-const allowed = allowlist(deployment);
+const allowed = allowlist(deployment, { mainnet });
+const organizers = (process.env.ALLOWED_ORGANIZERS ?? "").split(",").map((a) => a.trim()).filter(Boolean);
 const relayer = Keypair.fromSecret(secret);
 const RPC_URL = process.env.RPC_URL ?? "https://soroban-testnet.stellar.org";
 const PASSPHRASE = process.env.NETWORK_PASSPHRASE ?? Networks.TESTNET;
@@ -66,14 +76,25 @@ const DEPLOY_CFG = {
     process.env.ACCOUNT_WASM_HASH ??
     "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1",
   verifier:
-    process.env.WEBAUTHN_VERIFIER ?? "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F",
+    process.env.WEBAUTHN_VERIFIER ??
+    deployment.webauthnVerifier ??
+    "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F",
   deployer:
     process.env.DEPLOYER_ADDRESS ?? "GAAH4OT36RRCCAGKARGPN2HLHT2NOBVFHO4GUHA6CF7UKQ4MMV24WQ4N",
 };
 const limiter = new RateLimiter(5, 60_000);
 const deployLimiter = new RateLimiter(3, 60_000);
 const invokeLimiter = new RateLimiter(30, 60_000);
+// A ceiling no spread of addresses can get around.
+const paidLimiter = new RateLimiter(Number(process.env.MAX_PAID_PER_HOUR ?? 120), 3_600_000);
 const queue = new Queue();
+
+const gasFile = new URL("./.gas-key", import.meta.url);
+const gasKey = process.env.BASE_GAS_KEY ?? (existsSync(gasFile) ? readFileSync(gasFile, "utf8").trim() : "");
+// On a host without a permanent disk, point GAS_BOOK_FILE at a mounted volume.
+const book = mainnet && gasKey ? gasBook(process.env.GAS_BOOK_FILE ?? new URL("./.gas-book.json", import.meta.url)) : null;
+const fundGas = book && gasSender(gasKey, book);
+const gasQueue = new Queue();
 setInterval(() => {
   limiter.sweep();
   deployLimiter.sweep();
@@ -88,6 +109,7 @@ async function simulateAndSend(tx) {
 
   const prepared = rpc.assembleTransaction(tx, sim).build();
   if (BigInt(prepared.fee) > MAX_FEE) throw new HttpError(503, `fee ${prepared.fee} stroops is above the relayer ceiling ${MAX_FEE} (MAX_FEE_STROOPS)`);
+  if (!paidLimiter.allow("all")) throw new HttpError(429, "too many requests: hourly limit reached");
   prepared.sign(relayer);
   console.log(`  simulated, sending (fee ${prepared.fee} stroops)`);
 
@@ -128,16 +150,18 @@ async function submitClaim({ id, to, signature }) {
   );
 }
 
-async function submitHostFunction({ func, auth }) {
-  return simulateAndSend(await baseTx(Operation.invokeHostFunction({ func, auth })));
+/** On mainnet, pay only for claims of real USDC prizes. Returns the prize amount. */
+async function prizeToPay(id) {
+  const tx = await baseTx(new Contract(contractId).call("get", nativeToScVal(id, { type: "u32" })));
+  const sim = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim) || !sim.result) throw new HttpError(400, "rejected: no such prize");
+  const prize = scValToNative(sim.result.retval);
+  checkPrize(prize, { token: deployment.token, minAmount: MIN_PRIZE, organizers });
+  return BigInt(prize.amount);
 }
 
-// Behind a proxy, configure the proxy to overwrite x-forwarded-for.
-function clientIp(req) {
-  return (req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "?")
-    .toString()
-    .split(",")[0]
-    .trim();
+async function submitHostFunction({ func, auth }) {
+  return simulateAndSend(await baseTx(Operation.invokeHostFunction({ func, auth })));
 }
 
 async function readBody(req, limit = 2048) {
@@ -176,8 +200,16 @@ const http = createServer(async (req, res) => {
     if (req.method === "POST" && req.url === "/claim") {
       if (!limiter.allow(clientIp(req))) throw new HttpError(429, "too many requests");
       const claim = parseClaimBody(await readBody(req));
+      const amount = mainnet ? await prizeToPay(claim.id) : null;
       const result = await queue.run(() => submitClaim(claim));
+      if (amount !== null) book?.claimed(claim.to, amount);
       return send(res, 200, result);
+    }
+    if (req.method === "POST" && req.url === "/gas") {
+      if (!limiter.allow(clientIp(req))) throw new HttpError(429, "too many requests");
+      if (!fundGas) throw new HttpError(503, "this relayer has no gas wallet");
+      const { account } = await readBody(req);
+      return send(res, 200, await gasQueue.run(() => fundGas(String(account))));
     }
     if (req.method === "POST" && (req.url === "/" || req.url === "/deploy")) {
       const ip = clientIp(req);
@@ -191,6 +223,7 @@ const http = createServer(async (req, res) => {
         job = validateInvoke(body, allowed);
       }
       const result = await queue.run(() => submitHostFunction(job));
+      if (job.functionName === "deposit_for_burn_with_hook") book?.sent(job.func);
       return send(res, 200, { success: true, hash: result.hash });
     }
     throw new HttpError(404, "not found");
@@ -205,5 +238,6 @@ const http = createServer(async (req, res) => {
 });
 
 http.listen(PORT, () => {
-  console.log(`Aterriza relayer on :${PORT}, fee payer ${relayer.publicKey()}, market ${deployment.market}`);
+  console.log(`Aterriza relayer on :${PORT}, fee payer ${relayer.publicKey()}, prize ${deployment.prize}`);
+  if (fundGas) console.log(`Gas for winners from ${fundGas.address} on Base`);
 });

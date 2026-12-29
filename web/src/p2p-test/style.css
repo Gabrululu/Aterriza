@@ -8,3 +8,4 @@ button { width: 100%; padding: 12px; margin-top: 8px; font: inherit; font-weight
 button:disabled { opacity: 0.4; cursor: default; }
 code { font-size: 13px; overflow-wrap: anywhere; }
 .warn { background: #ffe0d6; } .error { color: #a1260d; } .status { font-weight: 600; }
+.amount { font-size: 34px; font-weight: 800; margin: 4px 0 12px; }

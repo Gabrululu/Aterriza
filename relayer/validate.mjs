@@ -27,6 +27,28 @@ export function parseClaimBody(body) {
   return { id, to, signature: signature.toLowerCase() };
 }
 
+/** What this relayer is willing to pay a claim for (mainnet pilot). */
+export function checkPrize(prize, { token, minAmount, organizers }) {
+  if (prize.token !== token) throw new HttpError(403, "prize token is not supported");
+  if (BigInt(prize.amount) < minAmount) throw new HttpError(403, "prize is too small to sponsor");
+  if (organizers.length > 0 && !organizers.includes(prize.organizer)) {
+    throw new HttpError(403, "prize organizer is not allowed here");
+  }
+}
+
+/**
+ * Who is calling. Railway's edge overwrites X-Real-IP; elsewhere, take the last
+ * X-Forwarded-For entry (the one the nearest proxy added), never the first,
+ * which the caller can choose.
+ */
+export function clientIp(req) {
+  const real = req.headers["x-real-ip"];
+  if (real) return String(real).trim();
+  const chain = req.headers["x-forwarded-for"];
+  if (chain) return String(chain).split(",").at(-1).trim();
+  return req.socket.remoteAddress ?? "?";
+}
+
 /** Sliding-window limiter, in memory. Good enough for one small instance. */
 export class RateLimiter {
   constructor(max, windowMs) {

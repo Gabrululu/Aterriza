@@ -37,6 +37,7 @@ export default defineConfig({
   resolve: {
     alias: {
       buffer: fileURLToPath(new URL("./node_modules/buffer/index.js", import.meta.url)),
+      "@creit.tech/stellar-wallets-kit": fileURLToPath(new URL("./src/pilot/no-wallets-kit.ts", import.meta.url)),
     },
     dedupe: ["@stellar/stellar-sdk"],
   },

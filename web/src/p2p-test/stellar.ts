@@ -2,7 +2,7 @@
 // The older @stellar/freighter-api package keeps working with Varial.
 // Circle's Forwarding Service mints on Base and takes its fee from the amount.
 import { getNetwork, requestAccess, signTransaction } from "@stellar/freighter-api";
-import { Address, Asset, BASE_FEE, Contract, Networks, TransactionBuilder, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
+import { Address, Asset, BASE_FEE, Contract, Networks, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { Buffer } from "buffer";
 
 const RPC_URL = "https://mainnet.sorobanrpc.com";
@@ -50,22 +50,30 @@ export async function transferFee(amount: bigint): Promise<bigint> {
   return BigInt(fee.forwardFee.high) * 10n + (amount * BigInt(Math.ceil(fee.minimumFee * 100))) / 1_000_000n;
 }
 
-/** Simulates, asks Varial to sign, sends and waits. `onSent` gets the hash as soon as it exists. */
-async function call(account: string, contract: string, method: string, args: xdr.ScVal[], onSent: (hash: string) => void = () => {}) {
+/** Turns a transaction into a signed one. */
+export type Sign = (xdr: string, address: string) => Promise<string>;
+
+const signWithVarial: Sign = async (tx, address) => {
+  const signed = await signTransaction(tx, { networkPassphrase: Networks.PUBLIC, address });
+  if (signed.error || !signed.signedTxXdr) throw new Error("No se firmó en Varial.");
+  return signed.signedTxXdr;
+};
+
+/** Simulates, asks the wallet to sign, sends and waits. `onSent` gets the hash as soon as it exists. */
+export async function call(account: string, contract: string, method: string, args: xdr.ScVal[], onSent: (hash: string) => void = () => {}, sign: Sign = signWithVarial) {
   const tx = new TransactionBuilder(await server.getAccount(account), { fee: BASE_FEE, networkPassphrase: Networks.PUBLIC })
     .addOperation(new Contract(contract).call(method, ...args))
     .setTimeout(180)
     .build();
   const prepared = await server.prepareTransaction(tx);
-  const signed = await signTransaction(prepared.toXDR(), { networkPassphrase: Networks.PUBLIC, address: account });
-  if (signed.error || !signed.signedTxXdr) throw new Error("No se firmó en Varial.");
-  const sent = await server.sendTransaction(TransactionBuilder.fromXDR(signed.signedTxXdr, Networks.PUBLIC));
+  const signed = await sign(prepared.toXDR(), account);
+  const sent = await server.sendTransaction(TransactionBuilder.fromXDR(signed, Networks.PUBLIC));
   if (sent.status !== "PENDING") throw new Error(`Stellar rechazó la transacción (${sent.status}).`);
   onSent(sent.hash);
   for (let i = 0; i < 60; i++) {
     await sleep(2000);
     const result = await server.getTransaction(sent.hash).catch(() => null);
-    if (result?.status === "SUCCESS") return sent.hash;
+    if (result?.status === "SUCCESS") return { hash: sent.hash, value: result.returnValue && scValToNative(result.returnValue) };
     if (result?.status === "FAILED") throw new Error("La transacción falló en Stellar.");
   }
   throw new Error(`Stellar aún no confirma. Revisa ${sent.hash} en stellar.expert antes de repetir.`);
