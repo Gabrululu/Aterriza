@@ -14,7 +14,7 @@ export interface Problem {
 }
 
 /** Where it failed, when the same text means different things. */
-export type Where = "premio" | "billetera" | "relayer" | "venta" | "correo";
+export type Where = "entrar" | "premio" | "billetera" | "relayer" | "venta" | "correo";
 
 export const at = (where: Where) => (e: unknown): never => {
   if (e && typeof e === "object") Object.assign(e, { where });
@@ -129,6 +129,10 @@ export function explain(e: unknown): Problem {
 
   if (typeof navigator !== "undefined" && navigator.onLine === false) return make(["N-01", tr("No tienes internet.", "Você está sem internet.", "You're offline."), tr("Conéctate e inténtalo otra vez.", "Conecte-se e tente de novo.", "Connect and try again.")]);
   if (error.name === "NotAllowedError" || /timed out or was not allowed/i.test(message)) {
+    // Signing in with no passkey saved for this site ends the same way as cancelling.
+    if (error.where === "entrar") {
+      return make(["H-03", tr("No entraste a ninguna cuenta.", "Você não entrou em nenhuma conta.", "You didn't sign in to an account."), tr("Si es tu primera vez aquí, todavía no tienes cuenta: abre el link de tu premio y toca «Reclamar mi premio». Si ya la creaste, inténtalo donde la guardaste.", "Se é a sua primeira vez aqui, você ainda não tem conta: abra o link do prêmio e toque em «Resgatar meu prêmio». Se já criou, tente onde salvou.", "If this is your first time here, you don't have an account yet: open your prize link and tap «Claim my prize». If you already made one, try where you saved it.")]);
+    }
     return make(["H-01", tr("No se confirmó tu huella o rostro.", "Sua digital ou rosto não foi confirmado.", "Your fingerprint or face wasn't confirmed."), tr("Vuelve a intentarlo y acepta el aviso de tu equipo.", "Tente de novo e aceite o aviso do aparelho.", "Try again and accept your device's prompt.")]);
   }
   if (error.name === "SecurityError") {

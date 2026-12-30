@@ -161,12 +161,13 @@ export function Winner({ hash, run, busy }: { hash: string; run: Run; busy: stri
     return (
       <>
         <h1 className="page-title">{tr("Mi premio", "Meu prêmio", "My prize")}</h1>
-        <p className="page-lead">{tr("Entra para ver tu premio.", "Entre para ver seu prêmio.", "Sign in to see your prize.")}</p>
+        <p className="page-lead">{tr("Entra si ya reclamaste un premio aquí.", "Entre se você já resgatou um prêmio aqui.", "Sign in if you already claimed a prize here.")}</p>
         <Card>
           <button className="primary" disabled={Boolean(busy)} onClick={() => run(tr("Entrando…", "Entrando…", "Signing in…"), async () => setAccount(await usePasskey()))}>
-            {tr("Entrar con mi huella o rostro", "Entrar com digital ou rosto", "Sign in with fingerprint or face")}
+            {tr("Ya tengo cuenta: entrar", "Já tenho conta: entrar", "I have an account: sign in")}
           </button>
-          <p className="hint">{tr("¿Te llegó un premio? Abre el link que te envió el organizador.", "Ganhou um prêmio? Abra o link que o organizador enviou.", "Got a prize? Open the link the organizer sent you.")}</p>
+          <p className="hint">{tr("¿Es tu primera vez? No necesitas entrar: abre el link que te envió el organizador y toca «Reclamar mi premio». Ahí se crea tu cuenta.", "É a sua primeira vez? Não precisa entrar: abra o link que o organizador enviou e toque em «Resgatar meu prêmio». É ali que sua conta é criada.", "First time? No need to sign in: open the link the organizer sent you and tap «Claim my prize». That creates your account.")}</p>
+          <p className="hint">{tr("Si al entrar te piden una llave USB o un celular, este equipo no encontró una cuenta guardada. Puedes cerrar esa ventana.", "Se ao entrar pedirem uma chave USB ou um celular, este aparelho não encontrou uma conta salva. Pode fechar essa janela.", "If signing in asks for a USB key or a phone, this device found no saved account. You can close that window.")}</p>
         </Card>
       </>
     );

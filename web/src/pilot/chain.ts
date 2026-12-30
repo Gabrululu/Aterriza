@@ -5,6 +5,7 @@ import { IndexedDBStorage, SmartAccountKit } from "smart-account-kit";
 import { createPublicClient, erc20Abi, formatUnits, http, parseAbi, stringToHex } from "viem";
 import { network } from "../p2p-test/cash-out.js";
 import { tr } from "./lang";
+import { at } from "./errors";
 
 export interface Deployment {
   prize: string;
@@ -86,7 +87,7 @@ export async function createPasskey(): Promise<string> {
 
 export async function usePasskey(): Promise<string> {
   try {
-    const found = await kit!.connectWallet({ fresh: true });
+    const found = await kit!.connectWallet({ fresh: true }).catch(at("entrar"));
     if (found) return found.contractId;
     throw new Error("No encontré tu cuenta en este dispositivo.");
   } catch (e) {
