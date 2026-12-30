@@ -6,12 +6,13 @@ import "@fontsource/anton/latin-400.css";
 import "@fontsource-variable/dm-sans";
 import "../styles.css";
 import "./pilot.css";
-import { MAX_USDC, deployment } from "./chain";
+import { deployment } from "./chain";
 import { Landing } from "./Landing";
 import { Organizer } from "./Organizer";
 import { isClaimHash } from "./short-link";
 import { Card, Logo, Toasts, useRun } from "./ui";
 import { Winner } from "./Winner";
+import { Terms } from "./Terms";
 import { LangSelect, tr, useLang } from "./lang";
 
 function App() {
@@ -31,13 +32,14 @@ function App() {
   if (hash === "" || hash === "#" || hash === "#/") return <Landing />;
   const organizer = hash.startsWith("#/organizador");
   const claiming = isClaimHash(hash);
+  const terms = hash.startsWith("#/terminos");
   return (
     <div className="app">
       <header className="top">
         <Logo />
         {!claiming && (
           <nav className="tabs">
-            <a href="#/premio" className={organizer ? "" : "on"}>{tr("Mi premio", "Meu prêmio", "My prize")}</a>
+            <a href="#/premio" className={organizer || terms ? "" : "on"}>{tr("Mi premio", "Meu prêmio", "My prize")}</a>
             <a href="#/organizador" className={organizer ? "on" : ""}>{tr("Organizador", "Organizador", "Organizer")}</a>
           </nav>
         )}
@@ -47,7 +49,9 @@ function App() {
         </div>
       </header>
       <main>
-        {!deployment ? (
+        {terms ? (
+          <Terms />
+        ) : !deployment ? (
           <Card title={tr("Falta desplegar", "Falta implantar", "Not deployed yet")}>
             <p><code>.\scripts\mainnet-deploy.ps1</code></p>
           </Card>
@@ -57,7 +61,7 @@ function App() {
           <Winner key={hash} hash={hash} run={run} busy={busy} />
         )}
       </main>
-      <footer className="note">{tr(`Piloto en mainnet: es dinero real. Máximo ${MAX_USDC} USDC por premio. Hecho en Perú 🇵🇪`, `Piloto na mainnet: é dinheiro real. Máximo de ${MAX_USDC} USDC por prêmio. Feito no Peru 🇵🇪`, `Mainnet pilot: this is real money. Up to ${MAX_USDC} USDC per prize. Made in Peru 🇵🇪`)}</footer>
+      <footer className="note">{tr("Piloto en mainnet. Hecho en Perú 🇵🇪", "Piloto na mainnet. Feito no Peru 🇵🇪", "Mainnet pilot. Made in Peru 🇵🇪")} · <a href="#/terminos">{tr("Términos", "Termos", "Terms")}</a></footer>
       <Toasts busy={busy} problem={problem} clear={clear} />
     </div>
   );

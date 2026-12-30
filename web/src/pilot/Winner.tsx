@@ -151,6 +151,10 @@ export function Winner({ hash, run, busy }: { hash: string; run: Run; busy: stri
               {tr("Ya tengo cuenta", "Já tenho conta", "I already have an account")}
             </button>
           )}
+          <p className="hint">
+            {tr("Al reclamar aceptas los", "Ao resgatar, você aceita os", "By claiming you accept the")}{" "}
+            <a href="#/terminos" target="_blank" rel="noreferrer">{tr("términos y condiciones", "termos e condições", "terms and conditions")}</a>.
+          </p>
           <p className="hint">{tr("Tienes hasta el", "Você tem até", "You have until")} {new Date(prize.expiresAt * 1000).toLocaleDateString(locale(), { day: "numeric", month: "long" })}.</p>
         </Card>
       </>

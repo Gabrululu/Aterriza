@@ -222,7 +222,8 @@ export function Landing() {
 
       <footer className="note">
         {tr("Hecho en Perú", "Feito no Peru", "Made in Peru")} 🇵🇪 · {tr("Sobre Stellar y Base", "Sobre Stellar e Base", "Built on Stellar and Base")} ·{" "}
-        <a href="https://github.com/Gabrululu/Aterriza" target="_blank" rel="noreferrer">{tr("Código en GitHub", "Código no GitHub", "Code on GitHub")}</a>
+        <a href="https://github.com/Gabrululu/Aterriza" target="_blank" rel="noreferrer">{tr("Código en GitHub", "Código no GitHub", "Code on GitHub")}</a> ·{" "}
+        <a href="#/terminos">{tr("Términos", "Termos", "Terms")}</a>
       </footer>
     </div>
   );
