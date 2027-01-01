@@ -38,7 +38,7 @@ Claim links that expire are easy to build on Stellar. The hard part is what the 
 | --- | --- | --- |
 | Send the prize | Collect addresses one by one | One signature, one link per winner |
 | Receive it | Install a wallet, keep a seed phrase, hold XLM | Passkey smart account, fee paid by a relayer |
-| Spend it | Open an exchange account and learn to sell | Sell to a bodega, get paid in soles |
+| Spend it | Open an exchange account and learn to sell | Sell to a bodega, get paid in local currency |
 | If it goes wrong | Hope | Escrow, bodega stake and 2-of-3 arbiters |
 | Unclaimed prize | Lost or chased by hand | The organizer takes it back after expiry |
 
